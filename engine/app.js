@@ -409,7 +409,9 @@
   /* ---------- TAB: Tổng quan (landing) · Còn lại Target − Sale In − Pending, quy đổi số xe ---------- */
   const LG = ['Group AA', 'Group BB', 'Tổng'];
   const nf2 = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 1, minimumFractionDigits: 1 });
-  function refMap() { const m = {}; ((STATE.ref || {}).rows || []).forEach(([c, aa, bb, hx]) => { if (typeof aa === 'string') return; m[c] = { aa: +aa || 0, bb: +bb || 0, hx: +hx || 0 }; }); return m; }
+  // Ontop chỉ áp dụng cho đúng tháng đã upload bảng tham chiếu; bảng của tháng trước (hoặc chưa gắn tháng) không cộng Ontop
+  const refLive = () => { const R = STATE.ref || {}; return R.at === 'draft' || (R.month && R.month === (STATE.cur || {}).month); };
+  function refMap() { const m = {}; const live = refLive(); ((STATE.ref || {}).rows || []).forEach(([c, aa, bb, hx]) => { if (typeof aa === 'string') return; m[c] = { aa: live ? +aa || 0 : 0, bb: live ? +bb || 0 : 0, hx: +hx || 0 }; }); return m; }
   // Số xe theo loại xe của từng NPP (HL tối đa / tối thiểu mỗi chuyến). Mặc định xe 16T.
   const TRUCK = { P444: { max: 134, min: 72 }, P450: { max: 103, min: 55 } };
   const TRUCK_DEF = { max: 144, min: 77 };
@@ -617,6 +619,7 @@
     <section class="lead"><div><div class="eyebrow">Tham chiếu xe · chỉ Admin</div><h1>Ontop HL và HL của 1 xe</h1>
       <p>Dùng để tính cột Ontop HL ở tab Tổng quan. Số xe còn lại dùng tải xe theo NPP, không dùng cột HL của 1 xe.</p></div>
       <div class="btns"><button class="btn" id="ref-apply">Áp dụng xem thử</button><button class="btn primary" id="ref-xl">Tải file để upload</button></div></section>
+    ${at && at !== 'draft' && !refLive() ? `<div class="warnbox">Bảng Ontop đang lưu là của tháng trước, nên tab Tổng quan không cộng Ontop cho ${esc(fM(STATE.cur.month))}. Nhập Ontop tháng này rồi upload lại nếu có.</div>` : ''}
     ${at === 'draft' ? '<div class="warnbox">Đang xem thử số vừa nhập, chưa lưu. Bấm <b>Tải file để upload</b> rồi tải file lên thư mục <b>input/</b> trên GitHub để lưu cho mọi tài khoản.</div>' : ''}
     <div class="grid"><div class="card c12"><div class="card-h"><div><h2>Bảng tham chiếu theo NPP</h2><p class="sub">${at === 'draft' ? 'Đang xem thử' : at ? 'Cập nhật ' + esc(fTs(at)) : 'Chưa có bảng tham chiếu'} · đơn vị HL</p></div></div>
       <div class="tw"><table class="reft"><thead><tr><th>Khu vực</th><th>NPP</th><th>OnTop HL Group AA</th><th>OnTop HL Group BB</th><th>HL của 1 xe</th></tr></thead><tbody>${body}</tbody></table></div></div></div>

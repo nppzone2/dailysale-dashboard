@@ -382,8 +382,10 @@ function applyParsed(state, p, opts = {}) {
     const rows = [];
     p.rows.forEach(r => { const c = nppCode(g(r, 'NPP')); if (!c) return;
       rows.push([c, cAA ? num(g(r, cAA)) : 0, cBB ? num(g(r, cBB)) : 0, cX ? num(g(r, cX)) : 0]); });
-    state.ref = { rows, at: now };
-    msg.note = rows.length + ' NPP';
+    // Ontop là số theo tháng: gắn tháng hiện hành, sang tháng mới Ontop cũ tự hết hiệu lực
+    const rm = (state.cur && state.cur.month) || null;
+    state.ref = { rows, at: now, month: rm };
+    msg.note = rows.length + ' NPP' + (rm ? ' · Ontop tháng ' + rm.slice(4) + '/' + rm.slice(0, 4) : '');
   }
 
   state.updatedAt[p.kind] = now;
