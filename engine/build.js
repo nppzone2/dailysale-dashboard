@@ -124,6 +124,22 @@ if (state.cur.sod && (state.cur.sod.lines || []).length) {
   const inAso = new Set(((state.cur.aso || {}).list || []).map(r => r[0] + '|' + r[1]));
   state.cur.ovSeg = Object.fromEntries([...new Set(state.cur.ov.filter(r => !inAso.has(r[0] + '|' + r[1])).map(r => r[1]))].map(o => [o, (O[o] || [])[2] || '']));
 }
+// Order Detail các tháng đã qua: mỗi tháng một file mã hoá riêng input/vault/od/<YYYYMM>.enc (không nằm trong kho chính cho gọn)
+const ODH = path.join(ROOT, 'input', 'vault', 'od');
+Object.entries(state._odHist || {}).forEach(([m, v]) => {
+  const f = path.join(ODH, m + '.enc');
+  if (v.auto && fs.existsSync(f)) return; // số tự lưu khi chuyển tháng không ghi đè file tháng đã upload riêng
+  // File theo quý: một tháng giao có thể nằm ở 2 file (đơn đặt cuối quý, giao đầu quý sau). Chỉ thay các dòng thuộc
+  // tháng đặt hàng mà file mới phủ, giữ phần còn lại đã lưu.
+  if (v.orderMonths && fs.existsSync(f)) { try { const old = open(JSON.parse(fs.readFileSync(f, 'utf8')), ADMIN); const om = new Set(v.orderMonths);
+    const keepOld = (old.lines || []).filter(l => !om.has(String(l[7] || l[1]).slice(0, 6)));
+    if (keepOld.length) { v.lines = keepOld.concat(v.lines).sort((a, b) => (a[1] + a[0] + a[3]).localeCompare(b[1] + b[0] + b[3])); const u = new Set(v.lines.map(l => l[2]));
+      v.outlets = Object.fromEntries(Object.entries({ ...(old.outlets || {}), ...v.outlets }).filter(([o]) => u.has(o))); } } catch (e) {} }
+  fs.mkdirSync(ODH, { recursive: true }); delete v.auto; delete v.orderMonths;
+  fs.writeFileSync(f, JSON.stringify(seal(v, ADMIN)));
+  console.log(`Đã lưu Order Detail tháng ${m}: ${(v.lines || []).length} dòng.`);
+});
+delete state._odHist;
 const OV_TMP = { ov: state.cur.ov, ovSeg: state.cur.ovSeg }; delete state.cur.ov; delete state.cur.ovSeg; // không lưu vào kho
 if (files.length) {
   fs.mkdirSync(path.dirname(VAULT), { recursive: true });
@@ -166,8 +182,8 @@ try { const m = JSON.parse(fs.readFileSync(path.join(__dirname, 'maintenance.jso
 if (MAINT) console.log('Chế độ bảo trì: BẬT (chỉ Admin đăng nhập được).');
 if (!hasData) console.log('Chưa có dữ liệu: trang sẽ báo "Dashboard chưa có dữ liệu" khi đăng nhập.');
 // Chi tiết đơn Sale Out (cur.sod) tách thành file mã hoá riêng docs/od/<tài khoản>.json, chỉ tải khi bấm "Tải Order Detail"
-const odFiles = {};
-const sealAcct = (key, payload, pw) => { const st = payload.state; const sod = st.cur && st.cur.sod; const an = st.cur && st.cur.asoNames; const aa = st.cur && st.cur.asoAddr;
+const odFiles = {}; const ACCTS = [];
+const sealAcct = (key, payload, pw, keep) => { ACCTS.push({ key, pw, keep: keep || (() => true) }); const st = payload.state; const sod = st.cur && st.cur.sod; const an = st.cur && st.cur.asoNames; const aa = st.cur && st.cur.asoAddr;
   const lean = { ...st, cur: { ...st.cur } }; delete lean.cur.sod; delete lean.cur.asoNames; delete lean.cur.asoAddr;
   // Sale Out theo outlet, theo ngày giao (tính sẵn, gọn) để tab Outlet Allocation tính MTD / WTD mà không cần tải file chi tiết đơn
   { const gi = sc => sc === 'HS2' ? 0 : sc === 'TS25' ? 1 : 2; const od = {}; let to = '';
@@ -182,20 +198,36 @@ const warn = [];
 for (const a of (MAINT ? [] : areas)) {
   const code = areaCode(a); const pw = String(ASMS_PW[code] || ASM).trim();
   if (!pw) { warn.push('ASM ' + code); continue; }
-  sealAcct(code.toLowerCase(), { role: { type: 'asm', id: code, area: a, label: 'ASM · ' + a }, state: slice(state, c => (state.npps[c] || {}).area === a) }, pw);
+  sealAcct(code.toLowerCase(), { role: { type: 'asm', id: code, area: a, label: 'ASM · ' + a }, state: slice(state, c => (state.npps[c] || {}).area === a) }, pw, c => (state.npps[c] || {}).area === a);
 }
 for (const [c, n] of (MAINT ? [] : Object.entries(state.npps))) {
   if (!n.dis) { warn.push(`NPP ${c} (chưa có DisCode)`); continue; }
   const pw = String(NPPS_PW[c] || NPPS_PW[n.dis] || NPP).trim();
   if (!pw) { warn.push('NPP ' + c); continue; }
-  sealAcct(n.dis.toLowerCase(), { role: { type: 'npp', id: c, area: n.area, label: 'NPP · ' + c }, state: slice(state, x => x === c) }, pw);
+  sealAcct(n.dis.toLowerCase(), { role: { type: 'npp', id: c, area: n.area, label: 'NPP · ' + c }, state: slice(state, x => x === c) }, pw, x => x === c);
 }
 if (warn.length) console.log('Cảnh báo: chưa tạo tài khoản cho ' + warn.join(', ') + ' (thiếu mật khẩu hoặc DisCode).');
+
+// Order Detail theo tháng đã qua, cắt theo từng tài khoản: docs/od/<tài khoản>__<YYYYMM>.json
+const odHist = {}; const odHistFiles = {};
+if (hasData && fs.existsSync(ODH)) {
+  const ms = fs.readdirSync(ODH).filter(f => /^\d{6}\.enc$/.test(f)).map(f => f.slice(0, 6)).sort().reverse().slice(0, 12);
+  for (const m of ms) {
+    let H; try { H = open(JSON.parse(fs.readFileSync(path.join(ODH, m + '.enc'), 'utf8')), ADMIN); } catch (e) { console.log(`Cảnh báo: không mở được Order Detail tháng ${m}.`); continue; }
+    for (const a of ACCTS) {
+      const lines = (H.lines || []).filter(l => a.keep(l[0])); if (!lines.length) continue;
+      const ou = new Set(lines.map(l => l[2]));
+      odHistFiles[a.key + '__' + m] = seal({ month: m, lines, outlets: Object.fromEntries(Object.entries(H.outlets || {}).filter(([o]) => ou.has(o))) }, a.pw);
+      (odHist[a.key] = odHist[a.key] || []).push(m);
+    }
+  }
+  if (ms.length) console.log(`Order Detail lịch sử: ${ms.join(', ')}.`);
+}
 
 /* ---------- ghi trang ---------- */
 const vn = new Date(Date.now() + 7 * 3600e3), p2 = n => String(n).padStart(2, '0');
 const built = `${p2(vn.getUTCHours())}:${p2(vn.getUTCMinutes())} ${p2(vn.getUTCDate())}/${p2(vn.getUTCMonth() + 1)}/${vn.getUTCFullYear()}`;
-const ENC = { iter: ITER, built, blobs, od: Object.keys(odFiles), maint: MAINT, stockDays: CFG.stock_days || { low: 3, high: 3.5 }, chMap: CFG.channel_map || null, kpiExclude: CFG.kpi_exclude || { dates: [], weekdays: [] } };
+const ENC = { iter: ITER, built, blobs, od: Object.keys(odFiles), odh: odHist, maint: MAINT, stockDays: CFG.stock_days || { low: 3, high: 3.5 }, chMap: CFG.channel_map || null, kpiExclude: CFG.kpi_exclude || { dates: [], weekdays: [] } };
 const rd = f => fs.readFileSync(path.join(__dirname, f), 'utf8');
 const safe = s => s.replace(/<\/(script)/gi, '<\\/$1');
 const page = `<!doctype html><html lang="vi"><head><meta charset="utf-8">
@@ -215,6 +247,7 @@ fs.writeFileSync(path.join(ROOT, 'docs', 'index.html'), page);
 fs.writeFileSync(path.join(ROOT, 'docs', '.nojekyll'), '');
 const OD = path.join(ROOT, 'docs', 'od'); fs.rmSync(OD, { recursive: true, force: true }); fs.mkdirSync(OD, { recursive: true });
 Object.entries(odFiles).forEach(([k, b]) => fs.writeFileSync(path.join(OD, k + '.json'), JSON.stringify(b)));
+Object.entries(odHistFiles).forEach(([k, b]) => fs.writeFileSync(path.join(OD, k + '.json'), JSON.stringify(b)));
 console.log(`Đã dựng docs/index.html (${Math.round(page.length / 1024)} KB) · ${Object.keys(blobs).length} tài khoản · tháng hiện hành ${state.cur.month || '—'}.`);
 
 /* ---------- báo cáo cho GitHub Actions ---------- */

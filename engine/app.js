@@ -844,6 +844,7 @@
         ${M.soDays.length < 2 ? '<p class="note" style="margin:8px 0 0">Sale Out lấy số lũy kế tại ngày cập nhật; xu hướng theo ngày hiển thị từ lần cập nhật thứ hai.</p>' : ''}
       </div>
       ${cover}
+      ${odCard()}
     </div>
     ${conclusion([
       `Sale In đạt <b>${pct(aSi)}</b> target so với time gone <b>${pct(M.tgSi)}</b> (${aSi >= M.tgSi ? 'đi trước tiến độ' : 'chậm hơn tiến độ'}); còn <b>${fmt(remSi)} ${U()}</b> để đạt target.`,
@@ -1415,6 +1416,9 @@
     const xp = $('#xl-progress'); if (xp) xp.onclick = exportProgress;
     const xi = $('#xl-invoice'); if (xi) xi.onclick = exportInvoice;
     const xo = $('#xl-order'); if (xo) xo.onclick = exportOrderDetail;
+    const odm = $('#odm'); if (odm) odm.onchange = () => { ui.odM = odm.value; };
+    const xodm = $('#xl-odm'); if (xodm) xodm.onclick = exportODM;
+    const xods = $('#xl-ods'); if (xods) xods.onclick = exportODS;
     v.querySelectorAll('[data-go]').forEach(b => { const go = () => { ui.tab = b.dataset.go; saveUi(); shell(); window.scrollTo({ top: 0 }); render(); }; b.onclick = go; b.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } }; });
     v.querySelectorAll('[data-tsku]').forEach(b => b.onclick = () => { ui.trSku = b.dataset.tsku; render(); });
     const xpd = $('#xl-pending'); if (xpd) xpd.onclick = exportPending;
@@ -1600,6 +1604,50 @@
       widths: multi ? [13, 9, ...npps.map(() => 10), 12, 9] : [13, 9, 13, 12, 9],
       concl: [`Target ${fM(m)}: ${fmt(total)} ${U()}.`, gs.join(' · ')].filter(Boolean),
       extra: [['Dữ liệu chi tiết', long, [10, 10, 9, 10, 12, 13, 12, 11]]] }, ev.currentTarget);
+  }
+  /* Order Detail theo tháng (tháng hiện hành + các tháng đã upload SaleOut by DeliveryDate) */
+  function odMonths() { if (!CRED) return []; const ms = []; if ((ENC.od || []).includes(CRED.k) && STATE.cur.month) ms.push(STATE.cur.month);
+    ((ENC.odh || {})[CRED.k] || []).forEach(m => { if (!ms.includes(m)) ms.push(m); }); return ms.sort().reverse(); }
+  function odCard() {
+    const ms = odMonths(); if (!ms.length) return '';
+    if (!ui.odM || !ms.includes(ui.odM)) ui.odM = ms[0];
+    return `<div class="card c12"><div class="card-h"><div><h2>Order Detail theo tháng</h2><p class="sub">Chi tiết đơn Sale Out theo ngày giao · Outlet by SKU: tổng Case, HL, số đơn theo từng outlet và SKU · theo phạm vi tài khoản và bộ lọc BrandGroup</p></div></div>
+      <div class="odbar"><div class="fld"><label for="odm">Tháng</label><select id="odm">${ms.map(m => `<option value="${m}" ${m === ui.odM ? 'selected' : ''}>${fM(m)}${m === STATE.cur.month ? ' (đang chạy)' : ''}</option>`).join('')}</select></div>
+      <button class="btn" id="xl-odm">Tải Order Detail</button><button class="btn" id="xl-ods">Tải Outlet by SKU</button></div></div>`;
+  }
+  const ODC = {};
+  async function loadODM(btn, m) {
+    if (ODC[m]) return ODC[m]; const t = btn.innerHTML; btn.textContent = 'Đang tải…'; btn.disabled = true;
+    try { const cur = m === STATE.cur.month && (ENC.od || []).includes(CRED.k);
+      const r = await fetch('od/' + CRED.k + (cur ? '' : '__' + m) + '.json', { cache: 'no-store' }); if (!r.ok) throw 0; const d = await openBlob(await r.json(), CRED.pass);
+      ODC[m] = cur ? (d && d.lines ? d : d.sod || { lines: [], outlets: {} }) : d; return ODC[m]; }
+    catch (e) { return null; } finally { btn.innerHTML = t; btn.disabled = false; }
+  }
+  const fd8 = d => d ? d.slice(6, 8) + '/' + d.slice(4, 6) + '/' + d.slice(0, 4) : '';
+  async function exportODM(ev) {
+    const btn = ev.currentTarget; const m = ui.odM; const sod = await loadODM(btn, m);
+    if (!sod) { toastBtn(btn, 'Chưa tải được dữ liệu'); return; }
+    const O = sod.outlets || {};
+    const rows = [['Ngày giao', 'Khu vực', 'Mã NPP', 'Outlet_ID', 'Outlet_Name', 'Outlet_Address', 'Outlet_Segment', 'OrderFrom', 'Source DocNo', 'DIS DocNo', 'Sales_Type', 'Ngày đặt', 'BrandFamily', 'BrandGroup', 'ShortCode', 'Số lượng (Case)', 'Sản lượng (HL)']];
+    (sod.lines || []).filter(l => inScope(l[0]) && inBrand(l[8])).sort((a, b) => a[1].localeCompare(b[1]) || nppCmp(a[0], b[0]) || a[3].localeCompare(b[3]))
+      .forEach(([c, d, o, src, dis, from, typ, od, sc, q]) => { const x = O[o] || ['', '', ''];
+        rows.push([fd8(d), areaOf(c), c, o, x[0], x[1], x[2], from, src, dis, typ, fd8(od), item(sc).b || '', grp(sc), sc, q, Math.round(q * (item(sc).hl || 0) * 100) / 100]); });
+    if (rows.length === 1) { toastBtn(btn, 'Không có đơn trong phạm vi này'); return; }
+    saveXlsx(`Order_Detail_SaleOut_${m}_${scopeTag()}.xlsx`, [['Order Detail', rows, [11, 9, 9, 11, 28, 36, 20, 9, 16, 16, 9, 11, 11, 10, 9, 13, 12]]], btn);
+  }
+  async function exportODS(ev) {
+    const btn = ev.currentTarget; const m = ui.odM; const sod = await loadODM(btn, m);
+    if (!sod) { toastBtn(btn, 'Chưa tải được dữ liệu'); return; }
+    const O = sod.outlets || {}; const by = {};
+    (sod.lines || []).filter(l => inScope(l[0]) && inBrand(l[8])).forEach(([c, d, o, src, , , , , sc, q]) => {
+      const k = c + '|' + o + '|' + sc; const x = by[k] || (by[k] = { c, o, sc, q: 0, ord: new Set(), day: new Set(), last: '' });
+      x.q += q || 0; x.ord.add(src); x.day.add(d); if (d > x.last) x.last = d; });
+    const list = Object.values(by).sort((a, b) => nppCmp(a.c, b.c) || String(a.o).localeCompare(String(b.o)) || a.sc.localeCompare(b.sc));
+    if (!list.length) { toastBtn(btn, 'Không có đơn trong phạm vi này'); return; }
+    const rows = [['Khu vực', 'Mã NPP', 'Outlet_ID', 'Outlet_Name', 'Outlet_Address', 'Outlet_Segment', 'BrandFamily', 'BrandGroup', 'ShortCode', 'Số lượng (Case)', 'Sản lượng (HL)', 'Số đơn', 'Số ngày giao', 'Ngày giao gần nhất']];
+    list.forEach(x => { const o = O[x.o] || ['', '', ''];
+      rows.push([areaOf(x.c), x.c, x.o, o[0], o[1], o[2], item(x.sc).b || '', grp(x.sc), x.sc, Math.round(x.q * 100) / 100, Math.round(x.q * (item(x.sc).hl || 0) * 100) / 100, x.ord.size, x.day.size, fd8(x.last)]); });
+    saveXlsx(`Outlet_by_SKU_${m}_${scopeTag()}.xlsx`, [['Outlet by SKU', rows, [9, 9, 11, 30, 36, 20, 11, 10, 9, 13, 12, 8, 10, 13]]], btn);
   }
   /* Order Detail: chi tiết Sale Out theo ngày giao (file SaleOut by DeliveryDate), theo phạm vi tài khoản và bộ lọc */
   let SOD = null, ASON = null, ASOA = null;

@@ -620,3 +620,10 @@ table.trk thead th{vertical-align:bottom}
   .lnd td:nth-child(7){border-left:2px solid var(--line)}
   .card:has(> .tw > .lnd),.card:has(> .tw > table.pl){padding-inline:8px}
 }
+
+/* Order Detail theo tháng: chọn tháng + 2 nút tải, xuống dòng gọn trên điện thoại */
+.odbar{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px}
+.odbar .fld{min-width:160px}
+.odbar select{width:100%}
+@media (max-width:600px){.odbar .fld{flex:1 1 100%}.odbar .btn{flex:1 1 calc(50% - 5px);justify-content:center}}
+

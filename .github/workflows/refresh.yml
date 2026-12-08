@@ -75,7 +75,7 @@ jobs:
           NPP_PASSWORD: ${{ secrets.NPP_PASSWORD }}
           NPP_PASSWORDS: ${{ secrets.NPP_PASSWORDS }}
           ASM_PASSWORDS: ${{ secrets.ASM_PASSWORDS }}
-        run: node engine/build.js
+        run: node --max-old-space-size=6144 engine/build.js
 
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
