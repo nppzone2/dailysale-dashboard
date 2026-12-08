@@ -53,7 +53,23 @@ function touchNpp(state, rawName, area, dis) {
   return c;
 }
 
+/* Trước khi sang tháng mới: lưu tháng đang chạy (Target, Sale In, Sale Out lũy kế) vào kho tháng cũ,
+   để tab Target và các so sánh vẫn xem được. Không ghi đè nếu tháng đó đã có số chốt từ file Target Total. */
+function archiveCur(state) {
+  const c = state.cur; if (!c || !/^\d{6}$/.test(c.month || '')) return;
+  if (state.months && state.months[c.month] && !state.months[c.month].auto) return;
+  const hl = sc => (state.items[sc] && state.items[sc].hl) || 0;
+  const by = {}; const row = (n, sc) => by[n + '|' + sc] || (by[n + '|' + sc] = [n, sc, 0, 0, 0, 0, 0, 0]);
+  (c.target || []).forEach(([n, sc, t]) => { const r = row(n, sc); r[2] += t; r[3] += t * hl(sc); });
+  Object.values(c.si || {}).forEach(day => day.forEach(([n, sc, v]) => { const r = row(n, sc); r[4] += v; r[5] += v * hl(sc); }));
+  const soD = Object.keys(c.so || {}).sort().pop();
+  if (soD) (c.so[soD].rows || []).forEach(([n, sc, v]) => { const r = row(n, sc); r[6] += v; r[7] += v * hl(sc); });
+  const rows = Object.values(by); if (!rows.length) return;
+  state.months = state.months || {};
+  state.months[c.month] = { rows, at: new Date().toISOString(), auto: true };
+}
 function resetCur(state, month) {
+  archiveCur(state);
   // Outlet Allocation là danh sách theo tháng: đổi tháng (upload Allocation tháng mới) không xoá danh sách đã upload
   state.cur = { month, target: [], si: {}, so: {}, alloc: [], outl: (state.cur && state.cur.outl) || [] };
 }
