@@ -320,16 +320,22 @@ function applyParsed(state, p, opts = {}) {
       L.push([c, d, o, has('Source DocNo') ? cleanStr(g(r, 'Source DocNo')) : '', has('DIS DocNo') ? cleanStr(g(r, 'DIS DocNo')) : '', has('OrderFrom') ? cleanStr(g(r, 'OrderFrom')) : '', has('Sales_Type') ? cleanStr(g(r, 'Sales_Type')) : '', has('OrderDate') ? dk(g(r, 'OrderDate')) : '', sc, num(g(r, 'Quantity')), b]);
     });
     // File có dòng giao hàng thuộc tháng đã qua (ví dụ file theo quý): tách theo tháng giao, lưu kho Order Detail lịch sử,
-    // không đụng số tháng đang chạy. Dòng của tháng đang chạy trở đi trong file này bị bỏ qua.
+    // không đụng số tháng đang chạy. Chỉ áp dụng khi phần lớn dòng thuộc tháng đã qua; file cập nhật tháng đang chạy
+    // có vài dòng lẻ giao cuối tháng trước thì vẫn xử lý như tháng đang chạy (dòng lẻ bỏ qua).
     const CM = state.cur.month || '';
-    const histMode = CM && L.some(l => l[1].slice(0, 6) < CM);
+    const histMode = CM && L.filter(l => l[1].slice(0, 6) < CM).length * 2 > L.length;
     if (histMode) {
       const used = new Set(); const byM = {}; let later = 0;
       L.forEach(l => { const m = l[1].slice(0, 6); if (m >= CM) { later++; return; } (byM[m] = byM[m] || []).push(l); });
       const om = [...new Set(L.map(l => (l[7] || l[1]).slice(0, 6)))].sort(); // các tháng đặt hàng file này phủ
       const H = state._odHist = state._odHist || {};
       Object.entries(byM).forEach(([m, ls]) => { ls.sort((a, b) => (a[1] + a[0] + a[3]).localeCompare(b[1] + b[0] + b[3])); const u = new Set(ls.map(l => l[2]));
-        H[m] = { outlets: Object.fromEntries(Object.entries(outlets).filter(([o]) => u.has(o))), lines: ls.map(l => l.slice(0, 10)), orderMonths: om }; });
+        const nw = { outlets: Object.fromEntries(Object.entries(outlets).filter(([o]) => u.has(o))), lines: ls.map(l => l.slice(0, 10)), orderMonths: om };
+        // cùng một lần chạy có nhiều file quý: ghép tháng giao nằm ở 2 file, chỉ thay dòng thuộc tháng đặt hàng file sau phủ
+        const pv = H[m]; if (pv && !pv.auto) { const os = new Set(om); const keep = pv.lines.filter(l => !os.has(String(l[7] || l[1]).slice(0, 6)));
+          nw.lines = keep.concat(nw.lines).sort((a, b) => (a[1] + a[0] + a[3]).localeCompare(b[1] + b[0] + b[3])); nw.outlets = { ...pv.outlets, ...nw.outlets };
+          nw.orderMonths = [...new Set([...(pv.orderMonths || []), ...om])].sort(); }
+        H[m] = nw; });
       const ms = Object.keys(byM).sort();
       msg.note = `Order Detail lưu để tải theo tháng: ${ms.map(m => fmtMonth(m) + ' (' + byM[m].length + ' dòng)').join(', ')}` + (later ? ` · bỏ ${later} dòng giao từ tháng đang chạy` : '') + (skip ? ` · bỏ qua ${skip} dòng của NPP ngoài HCM Zone 2` : '');
     } else {
