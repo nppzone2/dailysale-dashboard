@@ -192,7 +192,9 @@ const sealAcct = (key, payload, pw, keep) => { ACCTS.push({ key, pw, keep: keep 
     lean.cur.outMtdTo = to; }
   blobs[key] = seal({ ...payload, state: lean }, pw);
   if ((sod && (sod.lines || []).length) || (an && Object.keys(an).length) || (aa && Object.keys(aa).length)) odFiles[key] = seal({ sod: sod || { lines: [], outlets: {} }, asoNames: an || {}, asoAddr: aa || {} }, pw); };
-if (hasData) sealAcct('admin', { role: { type: 'admin', id: 'ADMIN', label: 'Admin · toàn vùng' }, state }, ADMIN);
+// Link nguồn dữ liệu (Power BI, GitHub) chỉ nằm trong gói đã mã hoá của Admin
+let LINKS = null; try { LINKS = JSON.parse(fs.readFileSync(path.join(ROOT, 'engine', 'links.json'), 'utf8')); } catch (e) {}
+if (hasData) sealAcct('admin', { role: { type: 'admin', id: 'ADMIN', label: 'Admin · toàn vùng' }, state, links: LINKS }, ADMIN);
 const areas = !hasData ? [] : [...new Set(Object.values(state.npps).map(n => n.area).filter(Boolean))];
 const warn = [];
 for (const a of (MAINT ? [] : areas)) {

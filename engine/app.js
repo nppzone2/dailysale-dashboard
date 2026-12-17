@@ -5,6 +5,7 @@
   const GROUPS = ['Group AA', 'Group BB', 'Khác'];
     const TABS = [['target', 'Target tháng'], ['overview', 'Tổng quan'], ['landing', 'Landing'], ['progress', 'Sale In-Out MTD'], ['alloc', 'Allocation'], ['outlet', 'Outlet Allocation'], ['tracking', 'Tracking Allocation'], ['history', 'YTD as of M-1']];
 
+  let LINKS = null;
   let STATE = null; const ENC = window.ENC || { blobs: {} };
   let PUBLISHED = STATE; let previewing = false;
   const ui = { trRem: 'all', alW: '', trSku: 'all', tab: 'overview', scope: 'all', area: 'all', npp: 'all', brand: 'all', bgf: 'all', unit: 'case', tMonth: '', open: new Set(), allocSku: 'all', alN: '', trW: '', trFrom: '', trTo: '', bgS: new Set(), outN: '', outSeg: new Set(), outTier: '', outQ: '' };
@@ -39,7 +40,7 @@
   async function tryLogin(u, pw) {
     if (!Object.keys(ENC.blobs).length) return 'Dashboard chưa có dữ liệu.';
     const D = await unlock(u, pw); if (!D) return ENC.maint && String(u || '').trim().toLowerCase() !== 'admin' ? 'Hệ thống đang bảo trì, hiện chỉ tài khoản Admin đăng nhập được.' : 'Sai tên đăng nhập hoặc mật khẩu.';
-    STATE = D.state; PUBLISHED = STATE; SOD = null; ASON = null; ASOA = null; ui.area = 'all'; ui.npp = 'all'; ui.tMonth = ''; ui.open.clear(); enter(D.role); return true;
+    STATE = D.state; LINKS = D.links || null; PUBLISHED = STATE; SOD = null; ASON = null; ASOA = null; ui.area = 'all'; ui.npp = 'all'; ui.tMonth = ''; ui.open.clear(); enter(D.role); return true;
   }
   function loginView(msg) {
     const M = ENC.maint;
@@ -237,7 +238,7 @@
           <div><div class="brand-t">Distributor Sales Performance</div><div class="brand-s"><b>RTC - Future Fit</b> · HCM Zone 2 · ${esc(fM(cur.month))}</div></div></div>
         <div class="fresh"><span>Sale In <b>${fD(siD)}</b></span><span>Sale Out <b>${fD(soD)}</b></span><span>Allocation <b>${esc(wk || '—')}</b></span><span class="who">${esc(ROLE.type === 'npp' ? ROLE.id : ROLE.label)}<button id="logout" class="linkbtn">Đăng xuất</button></span></div>
       </div>
-      <nav class="tabs" role="tablist">${TABS.concat(ROLE && ROLE.type === 'admin' ? [['ref', 'Tham chiếu xe']] : []).map(([k, l]) => `<button class="tab" role="tab" data-tab="${k}" aria-selected="${ui.tab === k || (ui.tab === 'pending' && k === 'progress')}">${l}</button>`).join('')}</nav>
+      <nav class="tabs" role="tablist">${TABS.concat(ROLE && ROLE.type === 'admin' ? [['ref', 'Tham chiếu xe'], ['src', 'Nguồn dữ liệu']] : []).map(([k, l]) => `<button class="tab" role="tab" data-tab="${k}" aria-selected="${ui.tab === k || (ui.tab === 'pending' && k === 'progress')}">${l}</button>`).join('')}</nav>
     </div></header>
     <div class="filters"><div class="filters-in">
       <div class="fld"><label for="area">Khu vực</label><select id="area" ${ROLE.type !== 'admin' ? 'disabled' : ''}>
@@ -276,8 +277,8 @@
     return `<div class="repbox ${bad ? 'bad' : ''}"><div class="repbox-in"><div><b>${bad ? 'Cảnh báo dữ liệu nguồn' : 'Lưu ý dữ liệu'}</b> · lần tải ${esc(fTs(R.at))}<ul>${items.map(x => `<li class="${x.lv}">${x.t}</li>`).join('')}</ul></div><button class="linkbtn" id="rep-x">Đã xem</button></div></div>`;
   }
   function render() { missingHl.clear(); const v = $('#view'); chartId = 0; CHARTS = [];
-    if (ui.tab === 'ref' && ROLE.type !== 'admin') ui.tab = 'overview';
-    v.innerHTML = ({ overview: viewOverview, landing: viewLanding, ref: viewRef, target: viewTarget, progress: viewProgress, alloc: viewAlloc, outlet: viewOutlet, tracking: viewTracking, pending: viewPending, history: viewHistory }[ui.tab] || viewProgress)();
+    if ((ui.tab === 'ref' || ui.tab === 'src') && ROLE.type !== 'admin') ui.tab = 'overview';
+    v.innerHTML = ({ overview: viewOverview, landing: viewLanding, ref: viewRef, src: viewSrc, target: viewTarget, progress: viewProgress, alloc: viewAlloc, outlet: viewOutlet, tracking: viewTracking, pending: viewPending, history: viewHistory }[ui.tab] || viewProgress)();
     bindView(); drawCharts(); }
 
   const conclusion = pts => `<section class="concl"><svg class="star" width="18" height="18" viewBox="0 0 30 30" aria-hidden="true"><path d="M15 2l3.9 8.4 9.1 1-6.8 6.2 1.9 9-8.1-4.6-8.1 4.6 1.9-9L2 11.4l9.1-1z" fill="currentColor"/></svg><div><div class="eyebrow">Kết luận nhanh</div><ul>${pts.filter(Boolean).map(p => `<li>${p}</li>`).join('')}</ul></div></section>`;
@@ -607,6 +608,20 @@
   }
 
   /* ---------- TAB: Tham chiếu xe (chỉ Admin) ---------- */
+  /* Nguồn dữ liệu (chỉ Admin): link Power BI để tải file và link GitHub để upload vào input/ */
+  function viewSrc() {
+    const L = LINKS || {}; const gh = (L.github || '').replace(/\/$/, ''); const S = L.sources || [];
+    const ext = (u, t, cls) => `<a class="${cls || 'btn'}" href="${esc(u)}" target="_blank" rel="noopener noreferrer">${t}</a>`;
+    return `<div class="lead"><div><div class="eyebrow">Admin · cập nhật dữ liệu</div><h1>Nguồn dữ liệu</h1>
+      <p>Tải file từ Power BI, lưu dạng .xlsx rồi upload vào thư mục <b>input/</b> trên GitHub. Workflow tự chạy sau khi commit, khoảng 1–3 phút sau tải lại trang (Ctrl+F5).</p></div></div>
+    <div class="grid">
+      ${gh ? `<div class="card c12"><div class="card-h"><div><h2>GitHub</h2><p class="sub">Upload file vào input/ · theo dõi workflow</p></div></div>
+        <div class="srcbtns">${ext(gh + '/upload/main/input', 'Upload file vào input/', 'btn primary')}${ext(gh + '/tree/main/input', 'Mở thư mục input/')}${ext(gh + '/actions', 'Xem workflow (Actions)')}</div></div>` : ''}
+      <div class="card c12"><div class="card-h"><div><h2>Power BI</h2><p class="sub">Báo cáo nguồn cho từng loại file · cần đăng nhập tài khoản Heineken</p></div></div>
+        ${S.length ? `<div class="srclist">${S.map(x => `<div class="srci"><div class="srct"><b>${esc(x.name)}</b>${x.freq ? `<span class="srcf">${esc(x.freq)}</span>` : ''}<div class="sub">${esc(x.use || '')}</div></div>${ext(x.url, 'Mở Power BI')}</div>`).join('')}</div>` : '<p class="sub">Chưa có link. Cập nhật engine/links.json.</p>'}
+      </div>
+    </div>`;
+  }
   function viewRef() {
     const RF = refMap(); const npps = npAll().filter(inScope);
     const v = x => x ? String(x).replace('.', ',') : '';

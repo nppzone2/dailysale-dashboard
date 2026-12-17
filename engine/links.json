@@ -1,0 +1,11 @@
+{
+  "github": "https://github.com/nppzone2/dailysale-dashboard",
+  "sources": [
+    { "name": "SO Invoice by Amount", "use": "Sale In theo ngày (chỉ tính dòng Sales Amount > 0)", "freq": "Hằng ngày", "url": "https://app.powerbi.com/groups/c06c894e-547f-41de-9511-36d8b37ad21f/reports/30111303-477c-40cb-a01c-6386e5f59258/d1d9bae650ef4973f90d?ctid=66e853de-ece3-44dd-9d66-ee6bdf4159d4&experience=power-bi" },
+    { "name": "Dis Sale by Date", "use": "Sale Out lũy kế theo NPP × SKU", "freq": "Hằng ngày", "url": "https://app.powerbi.com/groups/me/apps/0ddfc8d6-a19c-4f0b-90f2-4357e8be8678/reports/02faacf9-f840-4f23-9bdb-b293e3d39e7d/ReportSectionffc46fce51ba68dddec7?ctid=66e853de-ece3-44dd-9d66-ee6bdf4159d4&experience=power-bi" },
+    { "name": "Order Online", "use": "SO Pending, Backorder, đơn Delivery chưa có Invoice", "freq": "Hằng ngày", "url": "https://app.powerbi.com/groups/me/apps/0ddfc8d6-a19c-4f0b-90f2-4357e8be8678/reports/517437bb-e7fa-41b8-aabb-7f894a6a1ce3/ReportSection23b45cc6bdce32b029e3?ctid=66e853de-ece3-44dd-9d66-ee6bdf4159d4&experience=power-bi" },
+    { "name": "SaleOut by DeliveryDate", "use": "Order Detail, Sale Out theo outlet (Outlet Allocation, tải Order Detail theo tháng)", "freq": "Hằng ngày", "url": "https://app.powerbi.com/groups/me/apps/0ddfc8d6-a19c-4f0b-90f2-4357e8be8678/reports/43aec317-2b0b-4296-82fe-7e80048f1e65/18bbb0139b914073fea4?ctid=66e853de-ece3-44dd-9d66-ee6bdf4159d4&experience=power-bi" },
+    { "name": "SaleOut by Seller", "use": "Sale Out theo người bán", "freq": "Khi cần", "url": "https://app.powerbi.com/groups/me/apps/0ddfc8d6-a19c-4f0b-90f2-4357e8be8678/reports/43aec317-2b0b-4296-82fe-7e80048f1e65/5ecbb6cc5c1de7b4592f?ctid=66e853de-ece3-44dd-9d66-ee6bdf4159d4&experience=power-bi" },
+    { "name": "Target Tracking Total · Target Total 2026", "use": "Số chốt các tháng đã qua (YTD as of M-1); export từng tháng, không thêm Calendar_Quarter", "freq": "Đầu tháng", "url": "https://app.powerbi.com/groups/me/apps/0ddfc8d6-a19c-4f0b-90f2-4357e8be8678/reports/7be06dc7-1a2c-4bc0-9a74-32321b2d4ebd/09b8d87a94136c04100e?ctid=66e853de-ece3-44dd-9d66-ee6bdf4159d4&experience=power-bi" }
+  ]
+}

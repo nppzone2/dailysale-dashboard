@@ -627,3 +627,15 @@ table.trk thead th{vertical-align:bottom}
 .odbar select{width:100%}
 @media (max-width:600px){.odbar .fld{flex:1 1 100%}.odbar .btn{flex:1 1 calc(50% - 5px);justify-content:center}}
 
+/* Tab Nguồn dữ liệu */
+.srcbtns{display:flex;flex-wrap:wrap;gap:10px}
+.srclist{display:flex;flex-direction:column}
+.srci{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:12px 0;border-top:1px solid var(--line)}
+.srci:first-child{border-top:0}
+.srct{min-width:0}
+.srct .sub{margin-top:2px}
+.srcf{display:inline-block;margin-left:8px;padding:1px 8px;border-radius:999px;font-size:11px;background:var(--brand-soft);color:var(--brand);font-weight:600}
+.srci .btn{flex:0 0 auto;white-space:nowrap}
+@media (max-width:600px){.srcbtns .btn{flex:1 1 100%;justify-content:center}.srci{flex-direction:column;align-items:stretch}.srci .btn{justify-content:center}}
+
+a.btn{text-decoration:none;color:var(--ink)}a.btn.primary{color:#fff}
