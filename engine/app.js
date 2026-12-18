@@ -5,7 +5,7 @@
   const GROUPS = ['Group AA', 'Group BB', 'Khác'];
     const TABS = [['target', 'Target tháng'], ['overview', 'Tổng quan'], ['landing', 'Landing'], ['progress', 'Sale In-Out MTD'], ['alloc', 'Allocation'], ['outlet', 'Outlet Allocation'], ['tracking', 'Tracking Allocation'], ['history', 'YTD as of M-1']];
 
-  let LINKS = null;
+  let LINKS = null; let SOCOPY = {};
   let STATE = null; const ENC = window.ENC || { blobs: {} };
   let PUBLISHED = STATE; let previewing = false;
   const ui = { trRem: 'all', alW: '', trSku: 'all', tab: 'overview', scope: 'all', area: 'all', npp: 'all', brand: 'all', bgf: 'all', unit: 'case', tMonth: '', open: new Set(), allocSku: 'all', alN: '', trW: '', trFrom: '', trTo: '', bgS: new Set(), outN: '', outSeg: new Set(), outTier: '', outQ: '' };
@@ -1041,11 +1041,13 @@
     const nppRows = Object.entries(byN).sort((a, b) => nppCmp(a[0], b[0]));
     const list = [...P].sort((a, b) => nppCmp(a[0], b[0]) || String(a[1]).localeCompare(String(b[1])));
     // Danh sách đơn: xen dòng Tổng theo từng NPP (Case, HL, số đơn)
-    const orderRow = o => `<tr><td>${esc(o[0])}</td><td>${esc(o[1])}</td><td>${esc(o[2])}</td><td>${esc(o[5])}</td><td>${esc(o[6])}</td><td><b>${esc(o[3])}</b></td><td>${fmtC(o[4])}</td><td>${nf1.format(o[4] * (item(o[3]).hl || 0))}</td></tr>`;
+    const orderRow = o => `<tr><td>${esc(o[0])}</td><td><span class="socell" data-so="${esc(o[1])}" role="button" tabindex="0" title="Bấm để copy số SO">${esc(o[1])}</span></td><td>${esc(o[2])}</td><td>${esc(o[5])}</td><td>${esc(o[6])}</td><td><b>${esc(o[3])}</b></td><td>${fmtC(o[4])}</td><td>${nf1.format(o[4] * (item(o[3]).hl || 0))}</td></tr>`;
     const withNppTotal = arr => { let out = ''; let i = 0; while (i < arr.length) { const c = arr[i][0]; const ords = new Set(); let cs = 0, hs = 0;
         while (i < arr.length && arr[i][0] === c) { const o = arr[i]; out += orderRow(o); cs += o[4]; hs += o[4] * (item(o[3]).hl || 0); ords.add(o[1]); i++; }
         out += `<tr class="tot"><td>${esc(c)} · Tổng</td><td>${ords.size} đơn</td><td></td><td></td><td></td><td></td><td>${fmtC(cs)}</td><td>${nf1.format(hs)}</td></tr>`; }
       return out; };
+    const soBar = (arr, key) => { const so = [...new Set(arr.map(o => String(o[1])))]; return so.length ? `<div class="sobar"><button class="btn" type="button" data-socopy="${key}">Copy số SO (${so.length})</button><span class="note">Mỗi số một dòng · bấm vào từng số SO để copy riêng</span></div>` : ''; };
+    SOCOPY = { bo: [...new Set(boList.map(o => String(o[1])))], pd: [...new Set(list.map(o => String(o[1])))] };
     return `
     <section class="lead"><div><button class="linkback" data-go="progress">← Sale In-Out MTD</button><div class="eyebrow">SO Pending · chờ giao hàng</div><h1>${esc(scopeLabel())}</h1>
       <p>Online Order trừ ${nBo} đơn Backorder. Đơn Delivery: ${nInv} đơn đã có trong SO Invoice (loại), ${nDel} đơn chưa có (cộng vào Sale In). Pending là các đơn Order Approve / Schedule chưa giao.</p></div>
@@ -1060,9 +1062,9 @@
         ${nppRows.map(([c, x]) => `<tr class="click" data-npp="${esc(c)}"><td style="text-align:left">${esc(areaOf(c))}</td><td style="text-align:left"><b>${esc(c)}</b></td><td>${fmtC(x.c)}</td><td>${nf1.format(x.h)}</td><td>${x.ord.size}</td></tr>`).join('')}</tbody></table></div></div>` : ''}
       <div class="card ${nppRows.length > 1 ? 'c6' : 'c12'}"><h2>Backorder theo NPP</h2><p class="sub">Các NPP đang có đơn Backorder · bấm để xem từng NPP</p>${bnRows.length ? `<div class="tw"><table class="pl"><thead><tr><th>Khu vực</th><th>NPP</th><th>Case</th><th>HL</th><th>Số đơn</th></tr></thead><tbody>${bnRows.map(([c, x]) => `<tr class="click" data-npp="${esc(c)}"><td style="text-align:left">${esc(areaOf(c))}</td><td style="text-align:left"><b>${esc(c)}</b></td><td>${fmtC(x.c)}</td><td>${nf1.format(x.h)}</td><td>${x.ord.size}</td></tr>`).join('')}<tr class="tot"><td colspan="2">Tổng</td><td>${fmtC(bc)}</td><td>${nf1.format(bh)}</td><td>${new Set(BO.map(o => o[1])).size}</td></tr></tbody></table></div>` : '<p class="note">Không có đơn Backorder trong phạm vi này.</p>'}</div>
       <div class="card c12"><h2>Backorder theo SKU</h2><p class="sub">Cộng vào SO Pending ở thẻ Landing</p>${brows.length ? `<div class="tw"><table class="sticky1 tgt pl"><thead><tr><th>BrandFamily</th><th>SKU</th><th>Case</th><th>HL</th><th>Số đơn</th></tr></thead><tbody>${brows.map(r => `<tr class="sku"><td>${esc(item(r.sc).b || '—')}</td><td class="skuc">${esc(r.sc)}</td><td>${fmtC(r.c)}</td><td>${nf1.format(r.h)}</td><td>${r.ord.size}</td></tr>`).join('')}<tr class="tot"><td colspan="2">Tổng</td><td>${fmtC(bc)}</td><td>${nf1.format(bh)}</td><td>${new Set(BO.map(o => o[1])).size}</td></tr></tbody></table></div>` : '<p class="note">Không có đơn Backorder trong phạm vi này.</p>'}</div>
-      ${BO.length ? `<div class="card c12"><h2>Danh sách Backorder</h2><p class="sub">Ngày đặt · ngày hẹn giao · trạng thái</p><div class="tw"><table class="pl"><thead><tr><th>NPP</th><th>Số đơn</th><th>Trạng thái</th><th>Ngày đặt</th><th>Hẹn giao</th><th>SKU</th><th>Case</th><th>HL</th></tr></thead><tbody>
+      ${BO.length ? `<div class="card c12"><h2>Danh sách Backorder</h2><p class="sub">Ngày đặt · ngày hẹn giao · trạng thái</p>${soBar(boList, 'bo')}<div class="tw"><table class="pl"><thead><tr><th>NPP</th><th>Số đơn</th><th>Trạng thái</th><th>Ngày đặt</th><th>Hẹn giao</th><th>SKU</th><th>Case</th><th>HL</th></tr></thead><tbody>
         ${withNppTotal(boList)}</tbody></table></div></div>` : ''}
-      ${P.length ? `<div class="card c12"><h2>Danh sách đơn</h2><p class="sub">Ngày đặt · ngày hẹn giao · trạng thái</p><div class="tw"><table class="pl"><thead><tr><th>NPP</th><th>Số đơn</th><th>Trạng thái</th><th>Ngày đặt</th><th>Hẹn giao</th><th>SKU</th><th>Case</th><th>HL</th></tr></thead><tbody>
+      ${P.length ? `<div class="card c12"><h2>Danh sách đơn</h2><p class="sub">Ngày đặt · ngày hẹn giao · trạng thái</p>${soBar(list, 'pd')}<div class="tw"><table class="pl"><thead><tr><th>NPP</th><th>Số đơn</th><th>Trạng thái</th><th>Ngày đặt</th><th>Hẹn giao</th><th>SKU</th><th>Case</th><th>HL</th></tr></thead><tbody>
         ${withNppTotal(list)}</tbody></table></div></div>` : ''}
     </div>
     ${conclusion([
@@ -1436,6 +1438,9 @@
     const xp = $('#xl-progress'); if (xp) xp.onclick = exportProgress;
     const xi = $('#xl-invoice'); if (xi) xi.onclick = exportInvoice;
     const xo = $('#xl-order'); if (xo) xo.onclick = exportOrderDetail;
+    // Copy số SO: cả danh sách (mỗi số một dòng) hoặc bấm từng số
+    v.querySelectorAll('[data-socopy]').forEach(b => b.onclick = () => copyText((SOCOPY[b.dataset.socopy] || []).join('\n'), b, 'Đã copy ' + (SOCOPY[b.dataset.socopy] || []).length + ' số SO'));
+    v.querySelectorAll('.socell').forEach(sp => { const go = () => copyText(sp.dataset.so, sp, 'Đã copy'); sp.onclick = go; sp.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } }; });
     const odm = $('#odm'); if (odm) odm.onchange = () => { ui.odM = odm.value; };
     const xodm = $('#xl-odm'); if (xodm) xodm.onclick = exportODM;
     const xods = $('#xl-ods'); if (xods) xods.onclick = exportODS;
@@ -1481,7 +1486,7 @@
     catch (e) { toastBtn(btn, 'Trình duyệt chưa cho copy ảnh, hãy dùng Tải ảnh'); }
   }
   async function snapCard(card, name, btn, copy) {
-    const hideSel = '.btn, .img-dl, .linkback, button.tab, .msel-p';  // ẩn nút và danh sách chọn SKU khi chụp
+    const hideSel = '.btn, .img-dl, .linkback, button.tab, .msel-p, .sobar';  // ẩn nút và danh sách chọn SKU khi chụp
     const hidden = [...card.querySelectorAll(hideSel)]; hidden.forEach(e => { e.dataset.vis = e.style.visibility; e.style.visibility = 'hidden'; });
     // mở rộng khung cuộn ngang để chụp đủ bảng
     const tws = [...card.querySelectorAll('.tw')]; const old = { w: card.style.width, mw: card.style.maxWidth };
@@ -1581,6 +1586,12 @@
       const done = () => { $('#cp-msg').textContent = 'Đã sao chép. Mở Excel hoặc Google Sheets và dán vào ô A1.'; };
       const manual = () => { ta.hidden = false; ta.value = text; ta.focus(); ta.select(); try { document.execCommand('copy') ? done() : ($('#cp-msg').textContent = 'Giữ vào ô dữ liệu, chọn Sao chép.'); } catch (e) { $('#cp-msg').textContent = 'Giữ vào ô dữ liệu, chọn Sao chép.'; } };
       try { navigator.clipboard.writeText(text).then(done, manual); } catch (e) { manual(); } });
+  }
+  function copyText(text, el, msg) {
+    const ok = () => { const t = el.textContent; el.textContent = msg; el.classList.add('copied'); setTimeout(() => { el.textContent = t; el.classList.remove('copied'); }, 1600); };
+    const manual = () => { const ta = document.createElement('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); ok(); } catch (e) {} ta.remove(); };
+    try { navigator.clipboard.writeText(text).then(ok, manual); } catch (e) { manual(); }
   }
   function toastBtn(btn, msg) { if (!btn) return; const t = btn.textContent; btn.textContent = msg; btn.disabled = true; setTimeout(() => { btn.textContent = t; btn.disabled = false; }, 2200); }
   const scopeTag = () => ui.scope === 'all' ? 'HCMZ2' : ui.scope.replace('A:', '').replace(/\s+/g, '');
