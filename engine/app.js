@@ -447,8 +447,8 @@
     // Đơn vị HL: Target, Sale In, Pending, Còn lại theo HL và bỏ cột HL trùng; đơn vị Case: giữ cột Còn lại (HL) riêng
     const HLU = ui.unit === 'hl';
     const cells = o => HLU
-      ? `<td class="gs">${nf2.format(o.th)}</td><td>${nf2.format(o.sih)}</td><td class="pdc">${nf2.format(o.pdh)}</td><td>${o.th ? pctT((o.sih + o.pdh) / o.th, M.tgSi) : '—'}</td><td class="rem">${remH(o.rh)}</td><td>${o.on ? nf2.format(o.on) : '<span class="note">–</span>'}</td><td class="xe">${xeF(o.xe)}</td>`
-      : `<td class="gs">${fmtC(o.t)}</td><td>${fmtC(o.si)}</td><td class="pdc">${fmtC(o.pd)}</td><td>${o.t ? pctT((o.si + o.pd) / o.t, M.tgSi) : '—'}</td><td class="rem">${remC(o.rc)}</td><td class="gs">${remH(o.rh)}</td><td>${o.on ? nf2.format(o.on) : '<span class="note">–</span>'}</td><td class="xe">${xeF(o.xe)}</td>`;
+      ? `<td class="gs">${nf2.format(o.th)}</td><td>${nf2.format(o.sih)}</td><td class="pdc">${nf2.format(o.pdh)}</td><td>${o.th ? pctT((o.sih + o.pdh) / o.th, M.tgSi) : '—'}</td><td class="rem">${remH(o.rh)}</td><td class="onc">${o.on ? nf2.format(o.on) : '<span class="note">–</span>'}</td><td class="ron"><b>${remH(o.rh + o.on)}</b></td><td class="xe">${xeF(o.xe)}</td>`
+      : `<td class="gs">${fmtC(o.t)}</td><td>${fmtC(o.si)}</td><td class="pdc">${fmtC(o.pd)}</td><td>${o.t ? pctT((o.si + o.pd) / o.t, M.tgSi) : '—'}</td><td class="rem">${remC(o.rc)}</td><td class="gs rhc">${remH(o.rh)}</td><td class="onc">${o.on ? nf2.format(o.on) : '<span class="note">–</span>'}</td><td class="ron"><b>${remH(o.rh + o.on)}</b></td><td class="xe">${xeF(o.xe)}</td>`;
     let body = ''; const totN = [];
     byArea(npps).forEach(([a, cs]) => { const ak = 'ld:a:' + a, op = isOpen(ak, true);
       const at = add(cs.map(c => row(c, 'Tổng')));
@@ -466,7 +466,7 @@
     const sk = !ROLE || ROLE.type !== 'admin' ? '' : `<button class="btn" data-go="ref">Tham chiếu xe</button>`;
     return `
     <section class="lead"><div><div class="eyebrow">Tổng quan · ${fM(M.m)} · cập nhật đến ${fD(M.lastSi)}</div><h1>${esc(scopeLabel())}</h1>
-      <p>Còn lại = Target − Sale In − Pending. Số xe còn lại = (Còn lại HL + Ontop HL) chia theo tải xe: 16T tối đa 144 HL, P444 14T 134 HL, P450 10T 103 HL; phần lẻ dưới tải tối thiểu làm tròn xuống.</p></div>
+      <p>Còn lại = Target − Sale In − Pending. Số xe còn lại tính trên cột Còn lại + Ontop (HL), chia theo tải xe: 16T tối đa 144 HL, P444 14T 134 HL, P450 10T 103 HL; phần lẻ dưới tải tối thiểu làm tròn xuống.</p></div>
       <div class="btns">${sk}<button class="btn" id="xl-landing">Tải Excel</button></div></section>
     <div class="grid">
       <div class="card c3 kpi"><div class="kpi-l">Target tháng</div>${HLU ? `<div class="kpi-v">${nf2.format(T.th)}<small>HL</small></div><div class="kpi-f">${fmtC(T.t)} Case</div>` : `<div class="kpi-v">${fmtC(T.t)}<small>Case</small></div><div class="kpi-f">${nf2.format(T.th)} HL</div>`}</div>
@@ -474,7 +474,7 @@
       <div class="card c3 kpi" role="button" tabindex="0" data-go="pending" style="cursor:pointer"><div class="kpi-l">SO Pending</div><div class="kpi-v">${HLU ? nf2.format(T.pdh) : fmtC(T.pd)}<small>${HLU ? 'HL' : 'Case'}</small></div><div class="kpi-f">${HLU ? fmtC(T.pd) + ' Case' : nf2.format(T.pdh) + ' HL'} · xem chi tiết →</div><div class="bo-strip"><span>Backorder <b>${fmtC(boC)}</b> case · ${nf2.format(boH)} HL</span><span class="pend-go">Xem chi tiết →</span></div></div>
       <div class="card c3 kpi hero"><div class="kpi-l">Còn lại cần giao</div><div class="kpi-v">${HLU ? nf2.format(Math.max(0, T.rh)) : fmtC(Math.max(0, T.rc))}<small>${HLU ? 'HL' : 'Case'}</small><small style="margin-left:10px;opacity:1">· <b>${T.xe == null ? '—' : fmtC(T.xe)}</b> xe</small></div><div class="kpi-f">${HLU ? (T.rc >= 0 ? fmtC(T.rc) + ' Case' : 'Vượt ' + fmtC(-T.rc) + ' Case') + (T.rh < 0 ? ' · vượt ' + nf2.format(-T.rh) + ' HL' : '') : hlZ(T.rh)}</div><div class="kpi-f" style="opacity:.8;font-size:12px">Gồm Ontop: ${hlZ(T.rh + T.on)} (zone)</div></div>
       <div class="card c12"><div class="card-h"><div><h2>Còn lại theo Khu vực / NPP / Group</h2><p class="sub">${HLU ? 'Tất cả theo HL' : 'Target, Sale In, Pending, Còn lại theo Case · Còn lại, Ontop theo HL'} · % = (Sale In + Pending) ÷ Target, xanh khi ≥ time gone ${pct(M.tgSi)} · bấm mũi tên để mở hoặc thu gọn</p></div></div>
-        <div class="tw"><table class="ag lnd"><thead><tr><th>Khu vực</th><th>NPP</th><th>Group</th><th class="gs">Target</th><th>Sale In</th><th class="pdc">Pending</th><th title="(Sale In + Pending) ÷ Target, so với time gone">% (SI + Pending)</th>${HLU ? '<th>Còn lại (HL)</th>' : '<th>Còn lại (Case)</th><th class="gs">Còn lại (HL)</th>'}<th>Ontop HL</th><th>Số xe còn lại</th></tr></thead><tbody>${body}</tbody></table></div>
+        <div class="tw"><table class="ag lnd"><thead><tr><th>Khu vực</th><th>NPP</th><th>Group</th><th class="gs">Target</th><th>Sale In</th><th class="pdc">Pending</th><th title="(Sale In + Pending) ÷ Target, so với time gone">% (SI + Pending)</th>${HLU ? '<th>Còn lại (HL)</th>' : '<th>Còn lại (Case)</th><th class="gs rhc">Còn lại (HL)</th>'}<th class="onc">Ontop HL</th><th class="ron" title="Còn lại (HL) + Ontop (HL); số xe tính trên cột này">Còn lại + Ontop (HL)</th><th>Số xe còn lại</th></tr></thead><tbody>${body}</tbody></table></div>
         ${missing.length ? `<p class="note" style="margin:8px 0 0">Chưa có HL của 1 xe cho: ${missing.map(esc).join(', ')}${ROLE.type === 'admin' ? ' · cập nhật ở tab Tham chiếu xe' : ''}.</p>` : ''}</div>
     </div>
     ${conclusion([
@@ -488,25 +488,26 @@
     const C = { band: '0A4A2A', brand: '0B6B39', soft: 'E3F1E8', sub: 'F3F5F4', line: 'D9DED9', ink: '14201A', muted: '6B7A70', good: '137A3F', goodBg: 'DDF2E5', bad: 'C8102E', badBg: 'FBE3E5', white: 'FFFFFF' };
     const bd = { top: { style: 'thin', color: { rgb: C.line } }, bottom: { style: 'thin', color: { rgb: C.line } } };
     const st = (o = {}) => ({ font: { name: 'Arial', sz: 10, color: { rgb: o.color || C.ink }, bold: !!o.bold }, fill: o.fill ? { patternType: 'solid', fgColor: { rgb: o.fill } } : undefined, alignment: { horizontal: o.h || 'right', vertical: 'center', wrapText: !!o.wrap }, border: o.border === false ? undefined : bd, numFmt: o.nf });
-    const H = ['Khu vực', 'NPP', 'Group', 'Target (Case)', 'Sale In (Case)', 'Pending (Case)', '% (SI + Pending)', 'Còn lại (Case)', 'Còn lại (HL)', 'Ontop HL', 'Số xe còn lại'];
+    const H = ['Khu vực', 'NPP', 'Group', 'Target (Case)', 'Sale In (Case)', 'Pending (Case)', '% (SI + Pending)', 'Còn lại (Case)', 'Còn lại (HL)', 'Ontop HL', 'Còn lại + Ontop (HL)', 'Số xe còn lại'];
     const N = H.length; const rows = []; const merges = [];
     const put = (cells, styles, height) => { rows.push({ cells, styles, height }); return rows.length - 1; };
     const title = `Distributor Sales Performance · Tổng quan ${fM(M.m)}`;
     put([title], [st({ bold: true, color: C.white, fill: C.band, h: 'left', border: false })], 30); merges.push([0, 0, N - 1]);
     put([`RTC - Future Fit · HCM Zone 2 · ${scopeLabel()} · cập nhật đến ${fD(M.lastSi)} · time gone ${pct(M.tgSi)}`], [st({ color: 'B9D3C2', fill: C.band, h: 'left', border: false })], 20); merges.push([1, 0, N - 1]);
-    put(['Còn lại = Target − Sale In − Pending · % = (Sale In + Pending) ÷ Target, xanh khi ≥ time gone · Số xe = (Còn lại HL + Ontop HL) theo tải xe (16T 144 HL; P444 14T 134 HL; P450 10T 103 HL), phần lẻ dưới tải tối thiểu làm tròn xuống'], [st({ color: C.muted, h: 'left', border: false })], 18); merges.push([2, 0, N - 1]);
+    put(['Còn lại = Target − Sale In − Pending · % = (Sale In + Pending) ÷ Target, xanh khi ≥ time gone · Số xe tính trên Còn lại + Ontop (HL) theo tải xe (16T 144 HL; P444 14T 134 HL; P450 10T 103 HL), phần lẻ dưới tải tối thiểu làm tròn xuống'], [st({ color: C.muted, h: 'left', border: false })], 18); merges.push([2, 0, N - 1]);
     put([], [], 8);
     const hr = put(H, H.map((_, k) => st({ bold: true, color: C.muted, fill: C.soft, h: k < 3 ? 'left' : 'center', wrap: true })), 30);
     const line = (a, n, g, o, kind) => {
       const p = o.t ? (o.si + o.pd) / o.t : null; const ok = p != null && p >= M.tgSi;
       const base = kind === 'area' ? { fill: C.band, color: C.white, bold: true } : kind === 'tot' ? { fill: C.sub, bold: true } : kind === 'grand' ? { fill: C.soft, bold: true } : {};
-      const v = [a, n, g, Math.round(o.t), Math.round(o.si), Math.round(o.pd), p, Math.round(o.rc), Math.round(o.rh * 10) / 10, o.on ? Math.round(o.on * 10) / 10 : null, o.xe == null ? 'Chưa có' : o.xe];
+      const v = [a, n, g, Math.round(o.t), Math.round(o.si), Math.round(o.pd), p, Math.round(o.rc), Math.round(o.rh * 10) / 10, o.on ? Math.round(o.on * 10) / 10 : null, Math.round((o.rh + o.on) * 10) / 10, o.xe == null ? 'Chưa có' : o.xe];
       const s2 = v.map((_, k) => {
         if (k < 3) return st({ ...base, h: 'left', color: k === 1 && kind === 'npp' ? C.brand : base.color, bold: base.bold || (k === 1 && kind === 'npp') });
         if (k === 6) return st({ ...base, h: 'center', bold: true, nf: '0.0%', color: p == null ? base.color : kind === 'area' ? (ok ? '9FE3BC' : 'FFB3B8') : ok ? C.good : C.bad, fill: kind === 'area' ? base.fill : p == null ? base.fill : ok ? C.goodBg : C.badBg });
         if (k === 7) return st({ ...base, nf: '#,##0;[Color10]"Vượt "#,##0', bold: true });
         if (k === 8 || k === 9) return st({ ...base, nf: '#,##0.0;[Color10]"Vượt "#,##0.0' });
-        if (k === 10) return st({ ...base, bold: true, h: 'center', nf: '#,##0', fill: kind === 'area' ? base.fill : C.soft, color: kind === 'area' ? C.white : o.xe == null ? C.muted : C.brand });
+        if (k === 10) return st({ ...base, bold: true, nf: '#,##0.0;[Color10]"Vượt "#,##0.0' });
+        if (k === 11) return st({ ...base, bold: true, h: 'center', nf: '#,##0', fill: kind === 'area' ? base.fill : C.soft, color: kind === 'area' ? C.white : o.xe == null ? C.muted : C.brand });
         return st({ ...base, nf: '#,##0' });
       });
       put(v, s2, kind === 'area' || kind === 'grand' ? 22 : 18);
@@ -530,7 +531,7 @@
     rows.forEach((r, ri) => { for (let k = 0; k < N; k++) { const ref = XLSX.utils.encode_cell({ r: ri, c: k }); const sty = r.styles[k] || r.styles[0];
       if (!sty) continue; if (!ws[ref]) ws[ref] = { t: 's', v: '' }; ws[ref].s = sty; if (sty.numFmt && ws[ref].t === 'n') ws[ref].z = sty.numFmt; } });
     ws['!merges'] = merges.map(([r, c1, c2]) => ({ s: { r, c: c1 }, e: { r, c: c2 } }));
-    ws['!cols'] = [10, 9, 8, 13, 13, 12, 12, 13, 12, 10, 11].map(w => ({ wch: w }));
+    ws['!cols'] = [10, 9, 8, 13, 13, 12, 12, 13, 12, 10, 14, 11].map(w => ({ wch: w }));
     ws['!rows'] = rows.map(r => r.height ? { hpt: r.height } : {});
     ws['!autofilter'] = { ref: XLSX.utils.encode_range({ s: { r: hr, c: 0 }, e: { r: hr, c: N - 1 } }) };
     saveXlsx(`Tong_quan_${STATE.cur.month}_${scopeTag()}.xlsx`, [['Tổng quan', ws]], ev.currentTarget);

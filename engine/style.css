@@ -639,3 +639,9 @@ table.trk thead th{vertical-align:bottom}
 @media (max-width:600px){.srcbtns .btn{flex:1 1 100%;justify-content:center}.srci{flex-direction:column;align-items:stretch}.srci .btn{justify-content:center}}
 
 a.btn{text-decoration:none;color:var(--ink)}a.btn.primary{color:#fff}
+/* Landing: cột Còn lại + Ontop (HL) — tiêu đề xuống dòng; điện thoại ẩn cột trung gian */
+.lnd th.ron{white-space:normal;min-width:84px}
+.lnd td.ron{background:var(--brand-soft)}
+@media (max-width:480px){.lnd .rhc{display:none}}
+@media (max-width:400px){.lnd .onc{display:none}.lnd th.ron{min-width:0}}
+
