@@ -483,7 +483,7 @@
       topXe && totN.length > 1 ? `NPP cần nhiều xe nhất: <b>${esc(topXe[0])}</b> (${fmtC(topXe[1].xe)} xe).` : ''
     ])}`;
   }
-  function exportLanding(ev) {
+  async function exportLanding(ev) { const btn0 = ev.currentTarget; if (!(await xlsxReady(btn0))) return;
     const { M, npps, row, add } = landingModel();
     const C = { band: '0A4A2A', brand: '0B6B39', soft: 'E3F1E8', sub: 'F3F5F4', line: 'D9DED9', ink: '14201A', muted: '6B7A70', good: '137A3F', goodBg: 'DDF2E5', bad: 'C8102E', badBg: 'FBE3E5', white: 'FFFFFF' };
     const bd = { top: { style: 'thin', color: { rgb: C.line } }, bottom: { style: 'thin', color: { rgb: C.line } } };
@@ -534,7 +534,7 @@
     ws['!cols'] = [10, 9, 8, 13, 13, 12, 12, 13, 12, 10, 14, 11].map(w => ({ wch: w }));
     ws['!rows'] = rows.map(r => r.height ? { hpt: r.height } : {});
     ws['!autofilter'] = { ref: XLSX.utils.encode_range({ s: { r: hr, c: 0 }, e: { r: hr, c: N - 1 } }) };
-    saveXlsx(`Tong_quan_${STATE.cur.month}_${scopeTag()}.xlsx`, [['Tổng quan', ws]], ev.currentTarget);
+    saveXlsx(`Tong_quan_${STATE.cur.month}_${scopeTag()}.xlsx`, [['Tổng quan', ws]], btn0);
   }
   /* ---------- Xuất Excel có định dạng như web (xlsx-js-style) ---------- */
   const XC = { band: '0A4A2A', brand: '0B6B39', soft: 'E3F1E8', sub: 'F3F5F4', line: 'D9DED9', ink: '14201A', muted: '6B7A70', good: '137A3F', goodBg: 'DDF2E5', bad: 'C8102E', badBg: 'FBE3E5', warn: '9A6700', warnBg: 'FFF3D6', org: 'C2560C', orgBg: 'FDE9D7', white: 'FFFFFF', bandInk2: 'B9D3C2' };
@@ -542,7 +542,7 @@
     alignment: { horizontal: o.h || 'right', vertical: 'center', wrapText: !!o.wrap }, border: o.border === false ? undefined : { top: { style: 'thin', color: { rgb: XC.line } }, bottom: { style: 'thin', color: { rgb: XC.line } }, left: o.bl ? { style: 'medium', color: { rgb: XC.line } } : undefined }, numFmt: o.nf });
   const kindBase = kind => kind === 'area' ? { fill: XC.band, color: XC.white, bold: true } : kind === 'tot' || kind === 'grp' ? { fill: XC.sub, bold: true } : kind === 'grand' ? { fill: XC.soft, bold: true } : {};
   // spec: { file, sheet, title, sub, note, H, body: [{ v, kind, s(k, base) }], concl: [], widths, leftCols, sepCols }
-  function styledXlsx(spec, btn) {
+  async function styledXlsx(spec, btn) { if (!(await xlsxReady(btn))) return;
     const N = spec.H.length; const rows = []; const merges = [];
     const put = (cells, styles, height, merge) => { rows.push({ cells, styles, height }); if (merge) merges.push(rows.length - 1); };
     put([spec.title], [xst({ bold: true, color: XC.white, fill: XC.band, h: 'left', border: false })], 30, true);
@@ -1559,8 +1559,12 @@
       else { card.classList.add('has-img'); const wrap = document.createElement('div'); wrap.className = 'hbtns abs'; wrap.append(b, c); card.insertBefore(wrap, card.firstChild); }
     });
   }
+  // Chờ thư viện Excel (tải nền khi mở trang); báo lỗi nếu không tải được
+  async function xlsxReady(btn) { if (window.XLSX) return true; const t = btn && btn.innerHTML; if (btn) { btn.disabled = true; btn.textContent = 'Đang tải thư viện…'; }
+    const ok = await (window.XLSX_READY || Promise.resolve(false)); if (btn) { btn.disabled = false; btn.innerHTML = t; }
+    if (!ok) toastBtn(btn, 'Chưa tải được thư viện Excel'); return ok; }
   async function saveXlsx(filename, sheets, btn) {
-    if (!window.XLSX) { toastBtn(btn, 'Chưa tải được thư viện Excel'); return; }
+    if (!(await xlsxReady(btn))) return;
     const wb = XLSX.utils.book_new();
     sheets.forEach(([name, aoa, widths]) => { const ws = Array.isArray(aoa) ? XLSX.utils.aoa_to_sheet(aoa) : aoa; if (widths) ws['!cols'] = widths.map(w => ({ wch: w })); XLSX.utils.book_append_sheet(wb, ws, name); });
     const buf = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
@@ -1761,6 +1765,7 @@
   }
   async function readFiles(files) {
     const msg = $('#dr-msg');
+    if (!window.XLSX) { msg.textContent = 'Đang tải thư viện đọc Excel…'; await (window.XLSX_READY || Promise.resolve(false)); }
     if (!window.XLSX) { msg.textContent = 'Không tải được thư viện đọc Excel. Kiểm tra kết nối mạng rồi mở lại trang.'; return; }
     for (const f of files) {
       try { const buf = await f.arrayBuffer(); const wb = XLSX.read(buf, { type: 'array' }); const ws = wb.Sheets[wb.SheetNames[0]];

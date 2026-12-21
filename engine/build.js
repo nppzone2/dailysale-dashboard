@@ -235,14 +235,18 @@ const safe = s => s.replace(/<\/(script)/gi, '<\\/$1');
 const page = `<!doctype html><html lang="vi"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow"><title>Distributor Sales Performance</title>
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" media="print" onload="this.media='all'">
 <link rel="icon" href="${rd('logo.b64').trim()}">
 <style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}img{max-width:100%}[hidden]{display:none!important}
 ${rd('style.css')}</style></head><body><div id="app"></div>
 <script id="logo-src" type="text/plain">${rd('logo.b64').trim()}</script>
 <script>window.ENC = ${safe(JSON.stringify(ENC))};</script>
-<script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
-<script>if (!window.XLSX) document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"><\\/script>');</script>
+<script>/* Thư viện Excel tải nền, không chặn trang: hiện màn hình đăng nhập ngay cả khi CDN chậm */
+window.XLSX_READY = new Promise(function (res) { var urls = ['https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js', 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'];
+  (function next(i) { if (window.XLSX || i >= urls.length) return res(!!window.XLSX); var s = document.createElement('script'); s.src = urls[i]; s.async = true;
+    var t = setTimeout(function () { s.onload = s.onerror = null; next(i + 1); }, 20000);
+    s.onload = function () { clearTimeout(t); window.XLSX ? res(true) : next(i + 1); }; s.onerror = function () { clearTimeout(t); next(i + 1); };
+    document.head.appendChild(s); })(0); });</script>
 <script>${safe(rd('app.js'))}</script></body></html>`;
 fs.mkdirSync(path.join(ROOT, 'docs'), { recursive: true });
 fs.writeFileSync(path.join(ROOT, 'docs', 'index.html'), page);
