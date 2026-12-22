@@ -257,7 +257,7 @@
       <div class="fld"><label for="bgf">BrandGroup</label><select id="bgf"><option value="all">Tất cả</option>${GROUPS.filter(g => g !== 'Khác').map(g => `<option value="${g}">${g}</option>`).join('')}</select></div>
       <div class="fld"><label for="brand">BrandFamily</label><select id="brand"><option value="all">Tất cả</option>${brands.map(b => `<option value="${esc(b)}">${esc(b)}</option>`).join('')}</select></div>
       <div class="fld"><label>Đơn vị</label><div class="seg"><button data-unit="case" aria-pressed="${ui.unit === 'case'}">Case</button><button data-unit="hl" aria-pressed="${ui.unit === 'hl'}">HL</button></div></div>
-      ${hasGratis() ? `<div class="fld"><label title="Hàng Gratis = dòng SO Invoice có Sales Amount = 0">Sale In</label><div class="seg"><button data-gratis="0" aria-pressed="${!ui.gratis}">Bỏ Gratis</button><button data-gratis="1" aria-pressed="${!!ui.gratis}">Gồm Gratis</button></div></div>` : ''}
+      <div class="fld"><label title="Hàng Gratis = dòng SO Invoice có Sales Amount = 0">Sale In</label><div class="seg"${hasGratis() ? '' : ' title="Chưa có số Gratis: upload lại file SO Invoice Amount để tách hàng Gratis"'}><button data-gratis="0" aria-pressed="${!ui.gratis || !hasGratis()}">Bỏ Gratis</button><button data-gratis="1" aria-pressed="${!!ui.gratis && hasGratis()}" ${hasGratis() ? '' : 'disabled'}>Gồm Gratis</button></div></div>
       <div class="spacer"></div>
       <button class="btn" id="admin-btn" hidden>Cập nhật dữ liệu</button>
     </div></div>
