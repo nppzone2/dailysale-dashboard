@@ -5,12 +5,19 @@
   const GROUPS = ['Group AA', 'Group BB', 'Khác'];
     const TABS = [['target', 'Target tháng'], ['overview', 'Tổng quan'], ['landing', 'Landing'], ['progress', 'Sale In-Out MTD'], ['alloc', 'Allocation'], ['outlet', 'Outlet Allocation'], ['tracking', 'Tracking Allocation'], ['history', 'YTD as of M-1']];
 
+  /* Sale In gồm / không gồm hàng Gratis (Sales Amount = 0). Số gốc không gồm Gratis giữ ở cur.siPaid. */
+  const hasGratis = () => !!(STATE && STATE.cur && STATE.cur.siG && Object.keys(STATE.cur.siG).length);
+  function applyGratis() { const c = STATE && STATE.cur; if (!c) return; if (!c.siPaid) c.siPaid = c.si || {};
+    if (!ui.gratis || !hasGratis()) { c.si = c.siPaid; return; }
+    const m = {}; const add = (src) => Object.entries(src || {}).forEach(([d, rows]) => { const day = m[d] || (m[d] = {}); rows.forEach(([n, sc, v]) => { day[n + '|' + sc] = (day[n + '|' + sc] || 0) + v; }); });
+    add(c.siPaid); add(c.siG);
+    c.si = Object.fromEntries(Object.entries(m).map(([d, day]) => [d, Object.entries(day).map(([k, v]) => { const [n, sc] = k.split('|'); return [n, sc, v]; })])); }
   let LINKS = null; let SOCOPY = {};
   let STATE = null; const ENC = window.ENC || { blobs: {} };
   let PUBLISHED = STATE; let previewing = false;
   const ui = { trRem: 'all', alW: '', trSku: 'all', tab: 'overview', scope: 'all', area: 'all', npp: 'all', brand: 'all', bgf: 'all', unit: 'case', tMonth: '', open: new Set(), allocSku: 'all', alN: '', trW: '', trFrom: '', trTo: '', bgS: new Set(), outN: '', outSeg: new Set(), outTier: '', outQ: '' };
-  try { const s = JSON.parse(localStorage.getItem('npp-ui') || '{}'); if (s.tab) ui.tab = s.tab; if (s.unit) ui.unit = s.unit; if (s.brand) ui.brand = s.brand; } catch (e) {}
-  const saveUi = () => { try { localStorage.setItem('npp-ui', JSON.stringify({ tab: ui.tab, unit: ui.unit, scope: ui.scope, brand: ui.brand })); } catch (e) {} };
+  try { const s = JSON.parse(localStorage.getItem('npp-ui') || '{}'); if (s.tab) ui.tab = s.tab; if (s.unit) ui.unit = s.unit; if (s.brand) ui.brand = s.brand; if (s.gratis) ui.gratis = true; } catch (e) {}
+  const saveUi = () => { try { localStorage.setItem('npp-ui', JSON.stringify({ tab: ui.tab, unit: ui.unit, scope: ui.scope, brand: ui.brand, gratis: !!ui.gratis })); } catch (e) {} };
 
   /* ---------- user & quyền xem ---------- */
   let ROLE = null;
@@ -40,7 +47,7 @@
   async function tryLogin(u, pw) {
     if (!Object.keys(ENC.blobs).length) return 'Dashboard chưa có dữ liệu.';
     const D = await unlock(u, pw); if (!D) return ENC.maint && String(u || '').trim().toLowerCase() !== 'admin' ? 'Hệ thống đang bảo trì, hiện chỉ tài khoản Admin đăng nhập được.' : 'Sai tên đăng nhập hoặc mật khẩu.';
-    STATE = D.state; LINKS = D.links || null; PUBLISHED = STATE; SOD = null; ASON = null; ASOA = null; ui.area = 'all'; ui.npp = 'all'; ui.tMonth = ''; ui.open.clear(); enter(D.role); return true;
+    STATE = D.state; LINKS = D.links || null; PUBLISHED = STATE; applyGratis(); SOD = null; ASON = null; ASOA = null; ui.area = 'all'; ui.npp = 'all'; ui.tMonth = ''; ui.open.clear(); enter(D.role); return true;
   }
   function loginView(msg) {
     const M = ENC.maint;
@@ -250,6 +257,7 @@
       <div class="fld"><label for="bgf">BrandGroup</label><select id="bgf"><option value="all">Tất cả</option>${GROUPS.filter(g => g !== 'Khác').map(g => `<option value="${g}">${g}</option>`).join('')}</select></div>
       <div class="fld"><label for="brand">BrandFamily</label><select id="brand"><option value="all">Tất cả</option>${brands.map(b => `<option value="${esc(b)}">${esc(b)}</option>`).join('')}</select></div>
       <div class="fld"><label>Đơn vị</label><div class="seg"><button data-unit="case" aria-pressed="${ui.unit === 'case'}">Case</button><button data-unit="hl" aria-pressed="${ui.unit === 'hl'}">HL</button></div></div>
+      ${hasGratis() ? `<div class="fld"><label title="Hàng Gratis = dòng SO Invoice có Sales Amount = 0">Sale In</label><div class="seg"><button data-gratis="0" aria-pressed="${!ui.gratis}">Bỏ Gratis</button><button data-gratis="1" aria-pressed="${!!ui.gratis}">Gồm Gratis</button></div></div>` : ''}
       <div class="spacer"></div>
       <button class="btn" id="admin-btn" hidden>Cập nhật dữ liệu</button>
     </div></div>
@@ -263,6 +271,8 @@
     np.onchange = () => { ui.npp = np.value; applyRole(); ui.open.clear(); render(); };
     $('#logout').onclick = logout;
     const rx = $('#rep-x'); if (rx) rx.onclick = () => { ui.repHide = STATE.lastReport.at; shell(); render(); };
+    app.querySelectorAll('[data-gratis]').forEach(b => b.onclick = () => { ui.gratis = b.dataset.gratis === '1'; saveUi(); applyGratis();
+      app.querySelectorAll('[data-gratis]').forEach(x => x.setAttribute('aria-pressed', (x.dataset.gratis === '1') === ui.gratis)); render(); });
     app.querySelectorAll('[data-unit]').forEach(b => b.onclick = () => { ui.unit = b.dataset.unit; saveUi(); app.querySelectorAll('[data-unit]').forEach(x => x.setAttribute('aria-pressed', x.dataset.unit === ui.unit)); render(); });
     app.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { ui.tab = b.dataset.tab; saveUi(); app.querySelectorAll('[data-tab]').forEach(x => x.setAttribute('aria-selected', x.dataset.tab === ui.tab)); render(); });
     if (ADMIN.ok && ROLE && ROLE.type === 'admin') { const b = $('#admin-btn'); b.hidden = false; b.onclick = openDrawer; }

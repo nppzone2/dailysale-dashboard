@@ -156,6 +156,7 @@ function slice(st, keep) {
   const c = s.cur;
   c.target = (c.target || []).filter(k);
   Object.keys(c.si || {}).forEach(d => { c.si[d] = c.si[d].filter(k); });
+  Object.keys(c.siG || {}).forEach(d => { c.siG[d] = c.siG[d].filter(k); });
   c.inv = Object.fromEntries(Object.entries(c.inv || {}).filter(([key]) => keep(key.split('|')[1])));
   Object.values(c.so || {}).forEach(sn => { ['rows', 'seg', 'out', 'segB', 'outB'].forEach(f => { if (sn[f]) sn[f] = sn[f].filter(k); }); });
   c.alloc = (c.alloc || []).filter(r => keep(r[1]));

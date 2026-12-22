@@ -650,3 +650,4 @@ a.btn{text-decoration:none;color:var(--ink)}a.btn.primary{color:#fff}
 .socell:hover,.socell:focus-visible{color:var(--brand);border-bottom-color:var(--brand);outline:none}
 .socell.copied{color:var(--good);border-bottom-color:transparent;font-weight:600}
 
+.seg button[data-gratis]{white-space:nowrap;padding-left:8px;padding-right:8px}

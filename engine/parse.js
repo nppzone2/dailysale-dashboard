@@ -182,6 +182,14 @@ function applyParsed(state, p, opts = {}) {
       const keepAso = state.cur.aso && state.cur.aso.month === maxM ? state.cur.aso : null;
       resetCur(state, maxM); state.cur.target = keepTarget; state.cur.alloc = keepAlloc; if (keepStock) state.cur.stock = keepStock; if (keepAso) state.cur.aso = keepAso;
     }
+    // Hàng Gratis (Sales_Amount = 0): lưu riêng để dashboard bật/tắt cộng vào Sale In
+    const gr = {};
+    if (has('Sales_Amount')) p.rows.filter(r => num(g(r, 'Sales_Amount')) <= 0).forEach(r => {
+      const d = cleanStr(g(r, 'Date_ID')).replace(/\D/g, '').slice(0, 8); const sc = cleanStr(g(r, 'ShortCode'));
+      if (d.length !== 8 || !sc || d.slice(0, 6) !== state.cur.month) return;
+      const c = touchNpp(state, g(r, 'Distributor_Name'), has('Area_Name') ? g(r, 'Area_Name') : '', has('Distributor_ID') ? g(r, 'Distributor_ID') : null);
+      const day = gr[d] || (gr[d] = {}); day[c + '|' + sc] = (day[c + '|' + sc] || 0) + qtyOf(r); });
+    state.cur.siG = Object.fromEntries(Object.entries(gr).map(([d, m]) => [d, Object.entries(m).filter(([, v]) => v).map(([k, v]) => { const [c, sc] = k.split('|'); return [c, sc, v]; })]));
     const out = {};
     Object.keys(si).filter(d => d.slice(0, 6) === state.cur.month).forEach(d => {
       out[d] = Object.entries(si[d]).map(([k, v]) => { const [c, sc] = k.split('|'); return [c, sc, v]; });
