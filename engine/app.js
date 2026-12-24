@@ -1355,10 +1355,12 @@
   const dKey = (dt) => dt.getFullYear() + String(dt.getMonth() + 1).padStart(2, '0') + String(dt.getDate()).padStart(2, '0');
   const dAdd = (d, n) => { const x = new Date(+d.slice(0, 4), +d.slice(4, 6) - 1, +d.slice(6, 8) + n); return dKey(x); };
   let STK = null;
+  // Ngày tồn từ file Inventory; file upload trước khi có lịch sử theo ngày chỉ nằm ở cur.stock
+  const stockSnaps = (c) => { const H = { ...(c.stockH || {}) }; if (!Object.keys(H).length && c.stock && /^\d{8}$/.test(c.stock.date || '') && (c.stock.rows || []).length) H[c.stock.date] = c.stock.rows; return H; };
   function stockIdx() {
-    const c = STATE.cur; const sig = [Object.keys(c.stockH || {}).length, Object.keys(c.siPaid || c.si || {}).length, Object.keys(c.soDay || {}).length, Object.keys(c.so || {}).length].join('|');
+    const c = STATE.cur; const SH = stockSnaps(c); const sig = [Object.keys(SH).length, Object.keys(c.siPaid || c.si || {}).length, Object.keys(c.soDay || {}).length, Object.keys(c.so || {}).length].join('|');
     if (STK && STK.c === c && STK.sig === sig) return STK;
-    const snaps = Object.keys(c.stockH || {}).sort();
+    const snaps = Object.keys(SH).sort();
     const siD = {}; [c.siPaid || c.si || {}, c.siG || {}].forEach(src => Object.entries(src).forEach(([d, rows]) => rows.forEach(([n, sc, v]) => { const m = siD[d] || (siD[d] = {}); m[n + '|' + sc] = (m[n + '|' + sc] || 0) + v; })));
     const useDay = c.soDay && Object.keys(c.soDay).length;
     const soD = {}; if (useDay) Object.entries(c.soDay).forEach(([d, rows]) => rows.forEach(([n, sc, v]) => { const m = soD[d] || (soD[d] = {}); m[n + '|' + sc] = (m[n + '|' + sc] || 0) + v; }));
@@ -1369,13 +1371,13 @@
     const end = snaps.length ? [dAdd(lastData, 1), snaps[snaps.length - 1]].sort().pop() : '';
     const monthEnd = c.month ? dKey(new Date(+c.month.slice(0, 4), +c.month.slice(4, 6), 0)) : end;
     const dates = []; if (snaps.length) for (let d = snaps[0]; d <= end && d <= dAdd(monthEnd, 1); d = dAdd(d, 1)) dates.push(d);
-    STK = { c, sig, snaps, siD, soCum, dates, useDay, lastData, cache: {} }; return STK;
+    STK = { c, sig, SH, snaps, siD, soCum, dates, useDay, lastData, cache: {} }; return STK;
   }
   function stockDates() { return stockIdx().dates.slice().reverse(); }
   function stockRows(d) {   // [[npp, sku, tồn đầu ngày d, SO BQ ngày, SI BQ ngày, ngày neo]]
     const I = stockIdx(); if (I.cache[d]) return I.cache[d];
     const a = I.snaps.filter(s => s <= d).pop(); if (!a) return [];
-    const base = {}; (STATE.cur.stockH[a] || []).forEach(([c, sc, st, dso, dsi]) => { base[c + '|' + sc] = [c, sc, st, dso || 0, dsi || 0]; });
+    const base = {}; (I.SH[a] || []).forEach(([c, sc, st, dso, dsi]) => { base[c + '|' + sc] = [c, sc, st, dso || 0, dsi || 0]; });
     if (d > a) { const prevA = dAdd(a, -1), prevD = dAdd(d, -1);
       const add = (k, v) => { if (!base[k]) { const [c, sc] = k.split('|'); base[k] = [c, sc, 0, 0, 0]; } base[k][2] += v; };
       Object.keys(I.siD).forEach(x => { if (x >= a && x < d) Object.entries(I.siD[x]).forEach(([k, v]) => add(k, v)); });

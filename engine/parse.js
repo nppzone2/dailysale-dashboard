@@ -422,6 +422,7 @@ function applyParsed(state, p, opts = {}) {
     // Lưu tồn theo từng ngày (tab Tồn kho). Tồn dùng để ước tính tồn hiện tại giữ ở ngày sớm nhất của tháng (thường là ngày 01).
     const snap = { date, rows: Object.values(agg) };
     const H = state.cur.stockH = state.cur.stockH || {};
+    if (!Object.keys(H).length && state.cur.stock && /^\d{8}$/.test(state.cur.stock.date || '') && state.cur.stock.date.slice(0, 6) === state.cur.month) H[state.cur.stock.date] = state.cur.stock.rows || [];
     if (date && (!state.cur.month || date.slice(0, 6) === state.cur.month)) H[date] = snap.rows;
     const first = Object.keys(H).sort()[0];
     state.cur.stock = first ? { date: first, rows: H[first] } : snap;
