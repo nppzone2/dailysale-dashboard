@@ -673,7 +673,11 @@
 
   /* ---------- TAB 1: Target ---------- */
   function targetMonths() { const s = new Set(Object.keys(STATE.months || {}).filter(m => !STATE.months[m].ly)); if ((STATE.cur.target || []).length) s.add(STATE.cur.month); return [...s].sort().reverse(); }
+  // Tháng hiện hành có file target 2 cột: chọn xem Target Sale In hoặc Target Sale Out
+  const hasTsoM = m => m === STATE.cur.month && (STATE.cur.targetSO || []).length > 0;
+  const tKind = m => hasTsoM(m) && ui.tKind === 'so' ? 'so' : 'si';
   function targetRows(m) {
+    if (tKind(m) === 'so') return STATE.cur.targetSO.filter(r => inScope(r[0]) && inBrand(r[1])).map(([c, sc, t]) => ({ c, sc, tc: t, th: t * (item(sc).hl || 0) }));
     if (m === STATE.cur.month && (STATE.cur.target || []).length) return STATE.cur.target.filter(r => inScope(r[0]) && inBrand(r[1])).map(([c, sc, t]) => ({ c, sc, tc: t, th: t * (item(sc).hl || 0) }));
     return ((STATE.months[m] || {}).rows || []).filter(r => inScope(r[0]) && inBrand(r[1])).map(r => ({ c: r[0], sc: r[1], tc: r[2], th: r[3] }));
   }
@@ -720,12 +724,13 @@
       if (bl.length > 1) { const up = bl[0], dn = bl[bl.length - 1]; brNote = `BrandFamily tăng mạnh nhất: <b>${esc(up.k)}</b> (${up.d >= 0 ? '+' : '−'}${fmt(Math.abs(up.d))} ${U()}, ${pct(up.p)})` + (dn.d < 0 ? `; giảm nhiều nhất: <b>${esc(dn.k)}</b> (−${fmt(-dn.d)} ${U()}, ${pct(dn.p)}).` : '.'); } }
     const topN = multi ? npps.map(c => [c, sumBy(rows.filter(r => r.c === c), tv)]).sort((a, b) => b[1] - a[1])[0] : null;
     return `
-    <section class="lead"><div><div class="eyebrow">Target tháng</div><h1>Target ${fM(m)} · ${esc(scopeLabel())}</h1>
+    <section class="lead"><div><div class="eyebrow">Target tháng</div><h1>${hasTsoM(m) ? (tKind(m) === 'so' ? 'Target Sale Out' : 'Target Sale In') : 'Target'} ${fM(m)} · ${esc(scopeLabel())}</h1>
 </div>
+      ${hasTsoM(m) ? `<div class="fld"><label>Loại target</label><div class="seg"><button data-tkind="si" aria-pressed="${tKind(m) === 'si'}">Sale In</button><button data-tkind="so" aria-pressed="${tKind(m) === 'so'}">Sale Out</button></div></div>` : ''}
       <div class="fld"><label for="tmonth">Tháng</label><select id="tmonth">${months.map(x => `<option value="${x}" ${x === m ? 'selected' : ''}>${fM(x)}${x === STATE.cur.month ? ' (Current)' : ''}</option>`).join('')}</select>
       <button class="btn primary" id="xl-target">Tải Excel</button></div></section>
     <div class="grid">
-      <div class="card c3 kpi"><div class="kpi-l">Tổng target</div><div class="kpi-v">${fmt(total)}<small>${U()}</small></div><div class="kpi-f">${ui.unit === 'hl' ? fmtC(tc) + ' case' : nf1.format(th) + ' HL'}</div></div>
+      <div class="card c3 kpi"><div class="kpi-l">${hasTsoM(m) ? (tKind(m) === 'so' ? 'Tổng target Sale Out' : 'Tổng target Sale In') : 'Tổng target'}</div><div class="kpi-v">${fmt(total)}<small>${U()}</small></div><div class="kpi-f">${ui.unit === 'hl' ? fmtC(tc) + ' case' : nf1.format(th) + ' HL'}${hasTsoM(m) ? (() => { const o = sumBy((tKind(m) === 'so' ? STATE.cur.target : STATE.cur.targetSO).filter(r => inScope(r[0]) && inBrand(r[1])), r => conv(r[2], r[1])); return ` · Target ${tKind(m) === 'so' ? 'Sale In' : 'Sale Out'} ${fmt(o)} ${U()}`; })() : ''}</div></div>
       ${gs.slice(0, 3).map(([g, v]) => `<div class="card c3 kpi"><div class="kpi-l">${esc(g)}</div><div class="kpi-v">${fmt(v)}<small>${U()}</small></div><div class="kpi-f">${pct(v / total)} tổng target</div></div>`).join('')}
       <div class="card c12"><div class="card-h"><div><h2>Target theo BrandGroup / SKU</h2><p class="sub">Đơn vị: ${U()}${multi ? ' · cột theo Khu vực / NPP, bấm tên khu vực để thu gọn hoặc mở rộng' : ''}</p></div></div>
         ${hlNote()}<div class="tw"><table class="sticky1 tgt"><thead>${head}</thead><tbody>${body}</tbody></table></div></div>
@@ -1537,6 +1542,7 @@
     const tc = $('#trng-clear'); if (tc) tc.onclick = () => { ui.trFrom = ''; ui.trTo = ''; render(); };
     v.querySelectorAll('[data-asku]').forEach(b => b.onclick = () => { ui.allocSku = b.dataset.asku; render(); });
     const xt = $('#xl-target'); if (xt) xt.onclick = exportTarget;
+    app.querySelectorAll('[data-tkind]').forEach(b => b.onclick = () => { ui.tKind = b.dataset.tkind; render(); });
     const xp = $('#xl-progress'); if (xp) xp.onclick = exportProgress;
     const xi = $('#xl-invoice'); if (xi) xi.onclick = exportInvoice;
     const xo = $('#xl-order'); if (xo) xo.onclick = exportOrderDetail;
@@ -1707,7 +1713,8 @@
     const m = ui.tMonth; const rows = targetRows(m).filter(r => r.tc);
     if (!rows.length) { toastBtn(ev.currentTarget, 'Không có target trong phạm vi này'); return; }
     // Sheet dữ liệu chi tiết (dạng cột) để lọc / pivot
-    const long = [['Tháng', 'Khu vực', 'Mã NPP', 'ShortCode', 'BrandFamily', 'BrandGroup', 'Target (Case)', 'Target (HL)']];
+    const lbT = hasTsoM(m) ? (tKind(m) === 'so' ? 'Target Sale Out' : 'Target Sale In') : 'Target';
+    const long = [['Tháng', 'Khu vực', 'Mã NPP', 'ShortCode', 'BrandFamily', 'BrandGroup', lbT + ' (Case)', lbT + ' (HL)']];
     [...rows].sort((a, b) => nppCmp(a.c, b.c) || GROUPS.indexOf(grp(a.sc)) - GROUPS.indexOf(grp(b.sc)) || a.sc.localeCompare(b.sc)).forEach(r => long.push([fM(m), areaOf(r.c), r.c, r.sc, item(r.sc).b || '', grp(r.sc), Math.round(r.tc), Math.round(r.th * 100) / 100]));
     // Sheet chính: đúng bố cục bảng trên web (BrandGroup / SKU × Khu vực / NPP)
     const hl = ui.unit === 'hl'; const tv = r => hl ? r.th : r.tc; const nf = hl ? '#,##0.0' : '#,##0'; const rnd = v => hl ? Math.round(v * 10) / 10 : Math.round(v);
@@ -1735,7 +1742,7 @@
     const H = multi ? ['BrandFamily', 'SKU', ...npps, 'Tổng', 'Tỷ trọng'] : ['BrandFamily', 'SKU', 'Target (Case)', 'Target (HL)', 'Tỷ trọng'];
     let k0 = 2; const H0 = multi ? AG.map(([a, cs]) => { const h = { label: a, from: k0, to: k0 + cs.length - 1 }; k0 += cs.length; return h; }) : null;
     const gs = GROUPS.filter(g => rows.some(r => grp(r.sc) === g && g !== 'Khác')).map(g => { const v = val(r => grp(r.sc) === g); return `${g}: ${fmt(v)} ${U()} (${pct(v / total)})`; });
-    styledXlsx({ file: `Target_${m}_${scopeTag()}.xlsx`, sheet: 'Target ' + fM(m).replace('/', '-'),
+    styledXlsx({ file: `Target_${tKind(m) === 'so' ? 'SaleOut_' : hasTsoM(m) ? 'SaleIn_' : ''}${m}_${scopeTag()}.xlsx`, sheet: 'Target ' + fM(m).replace('/', '-'),
       title: `Distributor Sales Performance · Target ${fM(m)}`,
       sub: `RTC - Future Fit · HCM Zone 2 · ${scopeLabel()} · đơn vị ${multi ? U() : 'Case / HL'}`,
       note: multi ? 'Target theo BrandGroup / SKU, cột theo Khu vực / NPP.' : 'Target theo BrandGroup / SKU.',
