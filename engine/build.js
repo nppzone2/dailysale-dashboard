@@ -192,6 +192,9 @@ const sealAcct = (key, payload, pw, keep) => { ACCTS.push({ key, pw, keep: keep 
     ((sod && sod.lines) || []).forEach(l => { const k = l[0] + '|' + l[2]; const d = l[1]; const m = od[k] || (od[k] = {}); const v = m[d] || (m[d] = [0, 0, 0]); v[gi(l[8])] += l[9] || 0; if (d > to) to = d; });
     lean.cur.outDay = Object.fromEntries(Object.entries(od).map(([k, m]) => [k, Object.entries(m).map(([d, v]) => [d, ...v])]));
     lean.cur.outMtdTo = to; }
+  // Sale Out theo ngày giao × NPP × SKU (tính sẵn) để tab Tồn kho tự tính tồn từng ngày từ tồn đầu tháng
+  { const sd = {}; ((sod && sod.lines) || []).forEach(l => { const d = l[1]; const m = sd[d] || (sd[d] = {}); const k = l[0] + '|' + l[8]; m[k] = (m[k] || 0) + (l[9] || 0); });
+    lean.cur.soDay = Object.fromEntries(Object.entries(sd).map(([d, m]) => [d, Object.entries(m).map(([k, v]) => { const [c, sc] = k.split('|'); return [c, sc, Math.round(v * 1000) / 1000]; })])); }
   blobs[key] = seal({ ...payload, state: lean }, pw);
   if ((sod && (sod.lines || []).length) || (an && Object.keys(an).length) || (aa && Object.keys(aa).length)) odFiles[key] = seal({ sod: sod || { lines: [], outlets: {} }, asoNames: an || {}, asoAddr: aa || {} }, pw); };
 // Link nguồn dữ liệu (Power BI, GitHub) chỉ nằm trong gói đã mã hoá của Admin

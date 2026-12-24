@@ -1350,9 +1350,40 @@
 
   /* ---------- TAB 4: History ---------- */
   /* Tồn kho theo ngày: mỗi lần upload file Inventory là một ngày tồn */
-  function stockDates() { return Object.keys((STATE.cur || {}).stockH || {}).sort().reverse(); }
+  /* Tồn từng ngày = tồn file Inventory gần nhất trước ngày đó (thường là tồn đầu tháng, upload 1 lần)
+     + Sale In (SO Invoice, gồm Gratis) − Sale Out (theo ngày giao) từ ngày tồn đó đến hết ngày hôm trước */
+  const dKey = (dt) => dt.getFullYear() + String(dt.getMonth() + 1).padStart(2, '0') + String(dt.getDate()).padStart(2, '0');
+  const dAdd = (d, n) => { const x = new Date(+d.slice(0, 4), +d.slice(4, 6) - 1, +d.slice(6, 8) + n); return dKey(x); };
+  let STK = null;
+  function stockIdx() {
+    const c = STATE.cur; const sig = [Object.keys(c.stockH || {}).length, Object.keys(c.siPaid || c.si || {}).length, Object.keys(c.soDay || {}).length, Object.keys(c.so || {}).length].join('|');
+    if (STK && STK.c === c && STK.sig === sig) return STK;
+    const snaps = Object.keys(c.stockH || {}).sort();
+    const siD = {}; [c.siPaid || c.si || {}, c.siG || {}].forEach(src => Object.entries(src).forEach(([d, rows]) => rows.forEach(([n, sc, v]) => { const m = siD[d] || (siD[d] = {}); m[n + '|' + sc] = (m[n + '|' + sc] || 0) + v; })));
+    const useDay = c.soDay && Object.keys(c.soDay).length;
+    const soD = {}; if (useDay) Object.entries(c.soDay).forEach(([d, rows]) => rows.forEach(([n, sc, v]) => { const m = soD[d] || (soD[d] = {}); m[n + '|' + sc] = (m[n + '|' + sc] || 0) + v; }));
+    const soSnap = Object.keys(c.so || {}).sort();
+    const soCum = (x) => { if (useDay) { const m = {}; Object.keys(soD).forEach(d => { if (d <= x) Object.entries(soD[d]).forEach(([k, v]) => { m[k] = (m[k] || 0) + v; }); }); return m; }
+      const d = soSnap.filter(s => s <= x).pop(); const m = {}; if (d && d.slice(0, 6) === x.slice(0, 6)) c.so[d].rows.forEach(([n, sc, v]) => { m[n + '|' + sc] = (m[n + '|' + sc] || 0) + v; }); return m; };
+    const lastData = [...Object.keys(siD), ...(useDay ? Object.keys(soD) : soSnap)].sort().pop() || snaps[snaps.length - 1] || '';
+    const end = snaps.length ? [dAdd(lastData, 1), snaps[snaps.length - 1]].sort().pop() : '';
+    const monthEnd = c.month ? dKey(new Date(+c.month.slice(0, 4), +c.month.slice(4, 6), 0)) : end;
+    const dates = []; if (snaps.length) for (let d = snaps[0]; d <= end && d <= dAdd(monthEnd, 1); d = dAdd(d, 1)) dates.push(d);
+    STK = { c, sig, snaps, siD, soCum, dates, useDay, lastData, cache: {} }; return STK;
+  }
+  function stockDates() { return stockIdx().dates.slice().reverse(); }
+  function stockRows(d) {   // [[npp, sku, tồn đầu ngày d, SO BQ ngày, SI BQ ngày, ngày neo]]
+    const I = stockIdx(); if (I.cache[d]) return I.cache[d];
+    const a = I.snaps.filter(s => s <= d).pop(); if (!a) return [];
+    const base = {}; (STATE.cur.stockH[a] || []).forEach(([c, sc, st, dso, dsi]) => { base[c + '|' + sc] = [c, sc, st, dso || 0, dsi || 0]; });
+    if (d > a) { const prevA = dAdd(a, -1), prevD = dAdd(d, -1);
+      const add = (k, v) => { if (!base[k]) { const [c, sc] = k.split('|'); base[k] = [c, sc, 0, 0, 0]; } base[k][2] += v; };
+      Object.keys(I.siD).forEach(x => { if (x >= a && x < d) Object.entries(I.siD[x]).forEach(([k, v]) => add(k, v)); });
+      const s1 = I.soCum(prevD), s0 = I.soCum(prevA); new Set([...Object.keys(s1), ...Object.keys(s0)]).forEach(k => add(k, -((s1[k] || 0) - (s0[k] || 0)))); }
+    return (I.cache[d] = Object.values(base).map(r => [...r, a]));
+  }
   function stockAgg(d) {   // NPP × Group: tồn, SO/SI bình quân ngày (theo đơn vị đang chọn)
-    const out = {}; ((STATE.cur.stockH || {})[d] || []).forEach(([c, sc, st, dso, dsi]) => { if (!inScope(c) || !inBrand(sc)) return;
+    const out = {}; stockRows(d).forEach(([c, sc, st, dso, dsi]) => { if (!inScope(c) || !inBrand(sc)) return;
       const g = grp(sc); const k = c + '|' + g; const o = out[k] || (out[k] = { c, g, st: 0, dso: 0, dsi: 0 });
       o.st += conv(st, sc); o.dso += conv(dso || 0, sc); o.dsi += conv(dsi || 0, sc); });
     return out; }
@@ -1386,8 +1417,8 @@
       <div class="tw"><table class="ag sttr"><thead><tr><th>NPP</th>${trD.map(x => `<th>${fD(x)}</th>`).join('')}</tr></thead><tbody>
       ${npps.map(c => trRow(esc(c), o => o.c === c)).join('')}${trRow('<b>Tổng</b>', () => true, 'tot')}</tbody></table></div></div>` : '';
     return `<div class="lead"><div><div class="eyebrow">Tồn kho · ${fM(STATE.cur.month)}</div><h1>Tồn kho theo ngày</h1>
-      <p>Tồn đầu ngày theo file Inventory · số ngày tồn = Tồn ÷ Sale Out bình quân ngày · Chuẩn ${nf1.format(SD.low)}–${nf1.format(SD.high)} ngày${prev ? ' · ± so với ngày ' + fD(prev) : ''}</p></div>
-      <div class="btns"><div class="fld"><label for="stD">Ngày tồn</label><select id="stD">${ds.map(x => `<option value="${x}" ${x === d ? 'selected' : ''}>${fD(x)}/${x.slice(0, 4)}</option>`).join('')}</select></div><button class="btn" id="xl-stock">Tải Excel</button></div></div>
+      <p>Tồn đầu ngày = Tồn file Inventory ${fD(stockIdx().snaps.filter(s => s <= d).pop())} + Sale In (SO Invoice, gồm Gratis) − Sale Out (${stockIdx().useDay ? 'theo ngày giao' : 'Dis Sale lũy kế'}) đến hết ngày hôm trước · số ngày tồn = Tồn ÷ Sale Out bình quân ngày · Chuẩn ${nf1.format(SD.low)}–${nf1.format(SD.high)} ngày${prev ? ' · ± so với ngày ' + fD(prev) : ''}</p></div>
+      <div class="btns"><div class="fld"><label for="stD">Ngày tồn</label><select id="stD">${ds.map(x => `<option value="${x}" ${x === d ? 'selected' : ''}>${fD(x)}/${x.slice(0, 4)}${stockIdx().snaps.includes(x) ? ' (file)' : ''}</option>`).join('')}</select></div><button class="btn" id="xl-stock">Tải Excel</button></div></div>
     <div class="grid">
       <div class="card c3 kpi"><div class="kpi-l">Tồn ${fD(d)}</div><div class="kpi-v">${fmt(T.st)}<small>${U()}</small></div><div class="kpi-f">${prev ? dlt(T.st, TP.st) + ' so với ' + fD(prev) : ''}</div></div>
       <div class="card c3 kpi"><div class="kpi-l">Sale Out BQ ngày</div><div class="kpi-v">${fmt(T.dso)}<small>${U()}</small></div><div class="kpi-f">Sale In BQ ngày ${fmt(T.dsi)} ${U()}</div></div>
@@ -1399,10 +1430,10 @@
     </div>`;
   }
   async function exportStock(ev) {
-    const btn = ev.currentTarget; const d = ui.stD; const rows = ((STATE.cur.stockH || {})[d] || []).filter(([c, sc]) => inScope(c) && inBrand(sc));
+    const btn = ev.currentTarget; const d = ui.stD; const rows = stockRows(d).filter(([c, sc]) => inScope(c) && inBrand(sc));
     if (!rows.length) { toastBtn(btn, 'Không có dữ liệu'); return; }
-    const out = [['Ngày tồn', 'Khu vực', 'NPP', 'Group', 'BrandFamily', 'ShortCode', 'Tồn (Case)', 'Tồn (HL)', 'SO BQ ngày (Case)', 'SI BQ ngày (Case)', 'Số ngày tồn']];
-    rows.slice().sort((a, b) => nppCmp(a[0], b[0]) || a[1].localeCompare(b[1])).forEach(([c, sc, st, dso, dsi]) => out.push([fD(d) + '/' + d.slice(0, 4), areaOf(c), c, grp(sc), item(sc).b || '', sc, st, Math.round(st * (item(sc).hl || 0) * 10) / 10, Math.round((dso || 0) * 10) / 10, Math.round((dsi || 0) * 10) / 10, dso ? Math.round(st / dso * 10) / 10 : null]));
+    const out = [['Ngày tồn (đầu ngày)', 'Khu vực', 'NPP', 'Group', 'BrandFamily', 'ShortCode', 'Tồn (Case)', 'Tồn (HL)', 'SO BQ ngày (Case)', 'SI BQ ngày (Case)', 'Số ngày tồn', 'Tính từ tồn file ngày']];
+    rows.slice().sort((a, b) => nppCmp(a[0], b[0]) || a[1].localeCompare(b[1])).forEach(([c, sc, st, dso, dsi, a]) => out.push([fD(d) + '/' + d.slice(0, 4), areaOf(c), c, grp(sc), item(sc).b || '', sc, st, Math.round(st * (item(sc).hl || 0) * 10) / 10, Math.round((dso || 0) * 10) / 10, Math.round((dsi || 0) * 10) / 10, dso ? Math.round(st / dso * 10) / 10 : null, fD(a)]));
     saveXlsx(`Ton_kho_${d}_${scopeTag()}.xlsx`, [['Tồn kho', out, [11, 9, 8, 9, 12, 10, 11, 10, 14, 14, 11]]], btn);
   }
   function viewHistory() {
