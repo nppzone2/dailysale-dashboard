@@ -3,7 +3,7 @@
   const $ = (s, el = document) => el.querySelector(s);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const GROUPS = ['Group AA', 'Group BB', 'Khác'];
-    const TABS = [['target', 'Target tháng'], ['overview', 'Tổng quan'], ['landing', 'Landing'], ['progress', 'Sale In-Out MTD'], ['alloc', 'Allocation'], ['outlet', 'Outlet Allocation'], ['tracking', 'Tracking Allocation'], ['history', 'YTD as of M-1']];
+    const TABS = [['target', 'Target tháng'], ['overview', 'Tổng quan'], ['landing', 'Landing'], ['progress', 'Sale In-Out MTD'], ['stock', 'Tồn kho'], ['alloc', 'Allocation'], ['outlet', 'Outlet Allocation'], ['tracking', 'Tracking Allocation'], ['history', 'YTD as of M-1']];
 
   /* Sale In gồm / không gồm hàng Gratis (Sales Amount = 0). Số gốc không gồm Gratis giữ ở cur.siPaid. */
   const hasGratis = () => !!(STATE && STATE.cur && STATE.cur.siG && Object.keys(STATE.cur.siG).length);
@@ -288,7 +288,7 @@
   }
   function render() { missingHl.clear(); const v = $('#view'); chartId = 0; CHARTS = [];
     if ((ui.tab === 'ref' || ui.tab === 'src') && ROLE.type !== 'admin') ui.tab = 'overview';
-    v.innerHTML = ({ overview: viewOverview, landing: viewLanding, ref: viewRef, src: viewSrc, target: viewTarget, progress: viewProgress, alloc: viewAlloc, outlet: viewOutlet, tracking: viewTracking, pending: viewPending, history: viewHistory }[ui.tab] || viewProgress)();
+    v.innerHTML = ({ overview: viewOverview, landing: viewLanding, ref: viewRef, src: viewSrc, target: viewTarget, progress: viewProgress, stock: viewStock, alloc: viewAlloc, outlet: viewOutlet, tracking: viewTracking, pending: viewPending, history: viewHistory }[ui.tab] || viewProgress)();
     bindView(); drawCharts(); }
 
   const conclusion = pts => `<section class="concl"><svg class="star" width="18" height="18" viewBox="0 0 30 30" aria-hidden="true"><path d="M15 2l3.9 8.4 9.1 1-6.8 6.2 1.9 9-8.1-4.6-8.1 4.6 1.9-9L2 11.4l9.1-1z" fill="currentColor"/></svg><div><div class="eyebrow">Kết luận nhanh</div><ul>${pts.filter(Boolean).map(p => `<li>${p}</li>`).join('')}</ul></div></section>`;
@@ -1349,6 +1349,62 @@
   }
 
   /* ---------- TAB 4: History ---------- */
+  /* Tồn kho theo ngày: mỗi lần upload file Inventory là một ngày tồn */
+  function stockDates() { return Object.keys((STATE.cur || {}).stockH || {}).sort().reverse(); }
+  function stockAgg(d) {   // NPP × Group: tồn, SO/SI bình quân ngày (theo đơn vị đang chọn)
+    const out = {}; ((STATE.cur.stockH || {})[d] || []).forEach(([c, sc, st, dso, dsi]) => { if (!inScope(c) || !inBrand(sc)) return;
+      const g = grp(sc); const k = c + '|' + g; const o = out[k] || (out[k] = { c, g, st: 0, dso: 0, dsi: 0 });
+      o.st += conv(st, sc); o.dso += conv(dso || 0, sc); o.dsi += conv(dsi || 0, sc); });
+    return out; }
+  function viewStock() {
+    const ds = stockDates(); const SD = ENC.stockDays || { low: 3, high: 3.5 };
+    if (!ds.length) return `<div class="lead"><div><div class="eyebrow">Tồn kho</div><h1>Chưa có dữ liệu tồn kho</h1><p>Upload file Inventory (Inventory_YYYYMMDD.xlsx) vào input/; mỗi file là tồn của một ngày.</p></div></div>`;
+    if (!ui.stD || !ds.includes(ui.stD)) ui.stD = ds[0];
+    const d = ui.stD; const prev = ds[ds.indexOf(d) + 1] || null;
+    const A = stockAgg(d), P = prev ? stockAgg(prev) : {};
+    const sum = (objs) => objs.reduce((t, o) => ({ st: t.st + o.st, dso: t.dso + o.dso, dsi: t.dsi + o.dsi }), { st: 0, dso: 0, dsi: 0 });
+    const days = o => o.dso ? o.st / o.dso : NaN;
+    const pill = x => !isFinite(x) ? '<span class="note">—</span>' : x < SD.low ? '<span class="pill orange">Thấp</span>' : x > SD.high ? '<span class="pill bad">Cao</span>' : '<span class="pill good">Chuẩn</span>';
+    const dlt = (a, b) => b == null ? '<span class="note">—</span>' : (() => { const v = a - b; const t = (v > 0 ? '+' : '') + fmt(v); return Math.abs(v) < 0.05 ? '<span class="note">0</span>' : `<span class="${v > 0 ? 'up' : 'dn'}">${t}</span>`; })();
+    const npps = [...new Set(Object.values(A).map(o => o.c).concat(Object.values(P).map(o => o.c)))].sort(nppCmp);
+    const areas = [...new Set(npps.map(areaOf))];
+    const T = sum(Object.values(A)), TP = prev ? sum(Object.values(P)) : null;
+    const cells = (o, p) => `<td class="gs"><b>${fmt(o.st)}</b></td><td>${p ? dlt(o.st, p.st) : dlt(o.st, null)}</td><td>${fmt(o.dso)}</td><td>${fmt(o.dsi)}</td><td>${isFinite(days(o)) ? nf1.format(days(o)) : '—'}</td><td>${pill(days(o))}</td>`;
+    let body = '';
+    areas.forEach(a => { const ns = npps.filter(c => areaOf(c) === a);
+      const at = sum(ns.flatMap(c => Object.values(A).filter(o => o.c === c))), ap = prev ? sum(ns.flatMap(c => Object.values(P).filter(o => o.c === c))) : null;
+      body += `<tr class="grp area"><td>${esc(a)}</td><td><span class="anm">${esc(a)}</span><span class="ann">${ns.length} NPP</span></td><td>Tổng</td>${cells(at, ap)}</tr>`;
+      ns.forEach((c, i) => { ['Group AA', 'Group BB', 'Khác'].forEach(g => { const o = A[c + '|' + g]; const p0 = P[c + '|' + g]; if (!o && !p0) return;
+          body += `<tr class="lsub"><td></td><td>${esc(c)}</td><td>${esc(g.replace('Group ', ''))}</td>${cells(o || { st: 0, dso: 0, dsi: 0 }, prev ? (p0 || { st: 0, dso: 0, dsi: 0 }) : null)}</tr>`; });
+        const nt = sum(Object.values(A).filter(o => o.c === c)), np = prev ? sum(Object.values(P).filter(o => o.c === c)) : null;
+        body += `<tr class="ltot"><td></td><td></td><td><b>Tổng ${esc(c)}</b></td>${cells(nt, np)}</tr>`; }); });
+    body += `<tr class="tot"><td>Tổng</td><td></td><td></td>${cells(T, TP)}</tr>`;
+    // Diễn biến tồn theo ngày (tối đa 10 ngày gần nhất)
+    const trD = ds.slice(0, 10).reverse(); const TR = Object.fromEntries(trD.map(x => [x, stockAgg(x)]));
+    const trRow = (label, pick, cls) => `<tr class="${cls || ''}"><td>${label}</td>${trD.map(x => { const o = sum(Object.values(TR[x]).filter(pick)); return `<td>${fmt(o.st)}<div class="note">${isFinite(days(o)) ? nf1.format(days(o)) + ' ngày' : ''}</div></td>`; }).join('')}</tr>`;
+    const trend = trD.length > 1 ? `<div class="card c12"><div class="card-h"><div><h2>Diễn biến tồn theo ngày</h2><p class="sub">${U()} · số ngày tồn = Tồn ÷ Sale Out bình quân ngày</p></div></div>
+      <div class="tw"><table class="ag sttr"><thead><tr><th>NPP</th>${trD.map(x => `<th>${fD(x)}</th>`).join('')}</tr></thead><tbody>
+      ${npps.map(c => trRow(esc(c), o => o.c === c)).join('')}${trRow('<b>Tổng</b>', () => true, 'tot')}</tbody></table></div></div>` : '';
+    return `<div class="lead"><div><div class="eyebrow">Tồn kho · ${fM(STATE.cur.month)}</div><h1>Tồn kho theo ngày</h1>
+      <p>Tồn đầu ngày theo file Inventory · số ngày tồn = Tồn ÷ Sale Out bình quân ngày · Chuẩn ${nf1.format(SD.low)}–${nf1.format(SD.high)} ngày${prev ? ' · ± so với ngày ' + fD(prev) : ''}</p></div>
+      <div class="btns"><div class="fld"><label for="stD">Ngày tồn</label><select id="stD">${ds.map(x => `<option value="${x}" ${x === d ? 'selected' : ''}>${fD(x)}/${x.slice(0, 4)}</option>`).join('')}</select></div><button class="btn" id="xl-stock">Tải Excel</button></div></div>
+    <div class="grid">
+      <div class="card c3 kpi"><div class="kpi-l">Tồn ${fD(d)}</div><div class="kpi-v">${fmt(T.st)}<small>${U()}</small></div><div class="kpi-f">${prev ? dlt(T.st, TP.st) + ' so với ' + fD(prev) : ''}</div></div>
+      <div class="card c3 kpi"><div class="kpi-l">Sale Out BQ ngày</div><div class="kpi-v">${fmt(T.dso)}<small>${U()}</small></div><div class="kpi-f">Sale In BQ ngày ${fmt(T.dsi)} ${U()}</div></div>
+      <div class="card c3 kpi"><div class="kpi-l">Số ngày tồn</div><div class="kpi-v">${isFinite(days(T)) ? nf1.format(days(T)) : '—'}<small>ngày</small></div><div class="kpi-f">${pill(days(T))}</div></div>
+      <div class="card c3 kpi"><div class="kpi-l">NPP tồn ngoài chuẩn</div><div class="kpi-v">${npps.filter(c => { const x = days(sum(Object.values(A).filter(o => o.c === c))); return isFinite(x) && (x < SD.low || x > SD.high); }).length}<small>/ ${npps.length} NPP</small></div><div class="kpi-f">Thấp &lt; ${nf1.format(SD.low)} · Cao &gt; ${nf1.format(SD.high)} ngày</div></div>
+      <div class="card c12"><div class="card-h"><div><h2>Tồn theo Khu vực / NPP / Group · ${fD(d)}</h2><p class="sub">${U()} · bộ lọc Khu vực, NPP, BrandGroup áp dụng</p></div></div>
+        <div class="tw"><table class="ag stk pl"><thead><tr><th>Khu vực</th><th>NPP</th><th>Group</th><th class="gs">Tồn</th><th>±${prev ? ' ' + fD(prev) : ''}</th><th>SO BQ ngày</th><th>SI BQ ngày</th><th>Số ngày tồn</th><th>Trạng thái</th></tr></thead><tbody>${body}</tbody></table></div></div>
+      ${trend}
+    </div>`;
+  }
+  async function exportStock(ev) {
+    const btn = ev.currentTarget; const d = ui.stD; const rows = ((STATE.cur.stockH || {})[d] || []).filter(([c, sc]) => inScope(c) && inBrand(sc));
+    if (!rows.length) { toastBtn(btn, 'Không có dữ liệu'); return; }
+    const out = [['Ngày tồn', 'Khu vực', 'NPP', 'Group', 'BrandFamily', 'ShortCode', 'Tồn (Case)', 'Tồn (HL)', 'SO BQ ngày (Case)', 'SI BQ ngày (Case)', 'Số ngày tồn']];
+    rows.slice().sort((a, b) => nppCmp(a[0], b[0]) || a[1].localeCompare(b[1])).forEach(([c, sc, st, dso, dsi]) => out.push([fD(d) + '/' + d.slice(0, 4), areaOf(c), c, grp(sc), item(sc).b || '', sc, st, Math.round(st * (item(sc).hl || 0) * 10) / 10, Math.round((dso || 0) * 10) / 10, Math.round((dsi || 0) * 10) / 10, dso ? Math.round(st / dso * 10) / 10 : null]));
+    saveXlsx(`Ton_kho_${d}_${scopeTag()}.xlsx`, [['Tồn kho', out, [11, 9, 8, 9, 12, 10, 11, 10, 14, 14, 11]]], btn);
+  }
   function viewHistory() {
     const ms = Object.keys(STATE.months || {}).sort().filter(m => m.slice(0, 4) === (STATE.cur.month || m).slice(0, 4) && m < (STATE.cur.month || '999999'));
     const data = ms.map(m => { const rows = STATE.months[m].rows.filter(r => inScope(r[0]) && inBrand(r[1]));
@@ -1448,6 +1504,8 @@
     const xp = $('#xl-progress'); if (xp) xp.onclick = exportProgress;
     const xi = $('#xl-invoice'); if (xi) xi.onclick = exportInvoice;
     const xo = $('#xl-order'); if (xo) xo.onclick = exportOrderDetail;
+    const stD = $('#stD'); if (stD) stD.onchange = () => { ui.stD = stD.value; render(); };
+    const xst = $('#xl-stock'); if (xst) xst.onclick = exportStock;
     // Copy số SO: cả danh sách (mỗi số một dòng) hoặc bấm từng số
     v.querySelectorAll('[data-socopy]').forEach(b => b.onclick = () => copyText((SOCOPY[b.dataset.socopy] || []).join('\n'), b, 'Đã copy ' + (SOCOPY[b.dataset.socopy] || []).length + ' số SO'));
     v.querySelectorAll('.socell').forEach(sp => { const go = () => copyText(sp.dataset.so, sp, 'Đã copy'); sp.onclick = go; sp.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } }; });

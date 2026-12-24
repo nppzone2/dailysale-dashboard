@@ -651,3 +651,12 @@ a.btn{text-decoration:none;color:var(--ink)}a.btn.primary{color:#fff}
 .socell.copied{color:var(--good);border-bottom-color:transparent;font-weight:600}
 
 .seg button[data-gratis]{white-space:nowrap;padding-left:8px;padding-right:8px}
+/* Tab Tồn kho */
+.stk .up{color:var(--good);font-weight:600}.stk .dn{color:var(--bad);font-weight:600}
+.sttr td,.sttr th{text-align:right;white-space:nowrap}.sttr td:first-child,.sttr th:first-child{text-align:left}
+.sttr td .note{font-size:10.5px}
+
+@media (max-width:520px){.stk th:nth-child(7),.stk td:nth-child(7){display:none}.stk td,.stk th{padding:5px 3px;font-size:10.5px}.stk th{font-size:8.5px}}
+@media (max-width:400px){.stk th:nth-child(1),.stk td:nth-child(1){display:none}}
+.stk .anm{display:none}.stk tr.area .up,.stk tr.area .dn{color:#fff;opacity:.85}
+@media (max-width:400px){.stk .anm{display:inline;white-space:nowrap}.stk .ann{display:none}}

@@ -13,7 +13,7 @@ const KINDS = {
   orders:  { label: 'Online Order (SO chờ giao)', need: ['Order Number', 'Status', 'ShortCode', 'Sum of Case'] },
   sodd:    { label: 'SaleOut by DeliveryDate', need: ['Seller_Name', 'Outlet_ID', 'FullDelivDateTime', 'Quantity'] },
   aso:     { label: 'Active ASO (danh sách outlet đầu tháng)', need: ['OutletID', 'Outlet_Type', 'Distributor_Name', 'StartDate'] },
-  stock:   { label: 'Tồn kho đầu tháng (Stock)', need: ['Alpha_Name', 'ShortCode', ['Sum of Stock', 'Stock']] },
+  stock:   { label: 'Tồn kho theo ngày (Inventory)', need: ['Alpha_Name', 'ShortCode', ['Sum of Stock', 'Stock']] },
   ref:     { label: 'Tham chiếu xe (Ontop HL, HL của 1 xe)', need: ['NPP', ['HL của 1 xe', 'HL trên 1 xe', 'HL/xe', 'HL/Xe']] },
   sbd:     { label: 'Dis Sale by Date (Sale In theo ngày order)', need: [['Order Date', 'OrderDate'], ['Calendar_Day_Name', 'ConfirmDate', 'Invoice Date', 'InvoiceDate'], 'ShortCode', 'Unit'] }
 };
@@ -180,7 +180,8 @@ function applyParsed(state, p, opts = {}) {
       const keepAlloc = opts.month === maxM ? state.cur.alloc : [];
       const keepStock = state.cur.stock && (state.cur.stock.date || '').slice(0, 6) === maxM ? state.cur.stock : null;
       const keepAso = state.cur.aso && state.cur.aso.month === maxM ? state.cur.aso : null;
-      resetCur(state, maxM); state.cur.target = keepTarget; state.cur.alloc = keepAlloc; if (keepStock) state.cur.stock = keepStock; if (keepAso) state.cur.aso = keepAso;
+      const keepStockH = Object.fromEntries(Object.entries(state.cur.stockH || {}).filter(([d]) => d.slice(0, 6) === maxM));
+      resetCur(state, maxM); state.cur.target = keepTarget; state.cur.alloc = keepAlloc; if (keepStock) state.cur.stock = keepStock; if (Object.keys(keepStockH).length) state.cur.stockH = keepStockH; if (keepAso) state.cur.aso = keepAso;
     }
     // Hàng Gratis (Sales_Amount = 0): lưu riêng để dashboard bật/tắt cộng vào Sale In
     const gr = {};
@@ -418,8 +419,13 @@ function applyParsed(state, p, opts = {}) {
       const k = c + '|' + sc; const o = agg[k] || (agg[k] = [c, sc, 0, 0, 0]);
       o[2] += num(g(r, col)); o[3] += cDso ? num(g(r, cDso)) : 0; o[4] += cDsi ? num(g(r, cDsi)) : 0; });
     if (date && state.cur.month && date.slice(0, 6) !== state.cur.month) msg.note = `Ngày tồn ${fmtDate(date)} khác tháng hiện hành ${fmtMonth(state.cur.month)}`;
-    state.cur.stock = { date, rows: Object.values(agg) };
-    msg.note = (msg.note ? msg.note + ' · ' : '') + `Tồn đầu ngày ${fmtDate(date)} · ${Object.keys(agg).length} dòng NPP × SKU`;
+    // Lưu tồn theo từng ngày (tab Tồn kho). Tồn dùng để ước tính tồn hiện tại giữ ở ngày sớm nhất của tháng (thường là ngày 01).
+    const snap = { date, rows: Object.values(agg) };
+    const H = state.cur.stockH = state.cur.stockH || {};
+    if (date && (!state.cur.month || date.slice(0, 6) === state.cur.month)) H[date] = snap.rows;
+    const first = Object.keys(H).sort()[0];
+    state.cur.stock = first ? { date: first, rows: H[first] } : snap;
+    msg.note = (msg.note ? msg.note + ' · ' : '') + `Tồn đầu ngày ${fmtDate(date)} · ${Object.keys(agg).length} dòng NPP × SKU · đã có ${Object.keys(H).length} ngày tồn trong tháng`;
   }
 
   if (p.kind === 'ref') {

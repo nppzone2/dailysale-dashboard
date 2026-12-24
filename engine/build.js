@@ -166,6 +166,7 @@ function slice(st, keep) {
   c.sbd = (c.sbd || []).filter(r => keep(r[0]));
   if (s.ref) s.ref.rows = (s.ref.rows || []).filter(r => keep(r[0]));
   if (c.stock) c.stock.rows = (c.stock.rows || []).filter(r => keep(r[0]));
+  Object.keys(c.stockH || {}).forEach(d => { c.stockH[d] = c.stockH[d].filter(r => keep(r[0])); });
   if (c.aso) c.aso.list = (c.aso.list || []).filter(r => keep(r[0]));
   if (c.asoNames) { const ao = new Set((c.aso ? c.aso.list : []).map(r => r[1])); c.asoNames = Object.fromEntries(Object.entries(c.asoNames).filter(([o]) => ao.has(o))); }
   if (c.asoAddr) { const ao = new Set((c.aso ? c.aso.list : []).map(r => r[1])); c.asoAddr = Object.fromEntries(Object.entries(c.asoAddr).filter(([o]) => ao.has(o))); }
