@@ -660,3 +660,12 @@ a.btn{text-decoration:none;color:var(--ink)}a.btn.primary{color:#fff}
 @media (max-width:400px){.stk th:nth-child(1),.stk td:nth-child(1){display:none}}
 .stk .anm{display:none}.stk tr.area .up,.stk tr.area .dn{color:#fff;opacity:.85}
 @media (max-width:400px){.stk .anm{display:inline;white-space:nowrap}.stk .ann{display:none}}
+/* Điện thoại: bộ lọc nhỏ trong thẻ và dòng Growth không tràn khung */
+@media (max-width:520px){
+  .card-h:has(.minif){flex-wrap:wrap}.card-h > .minif,.card-h:has(#xl-board) > .minif{flex:1 1 100%;min-width:0}
+  .minif .fld{flex:1 1 calc(50% - 6px);min-width:0}.minif select,.minif .ms-b{min-width:0;width:100%}
+  .gr{grid-template-columns:46px 64px minmax(0,1fr);white-space:normal}.gr .note{white-space:normal}
+  .kpi em{white-space:normal}
+}
+@media (max-width:520px){.kf-split>div{gap:6px;font-size:11.5px}.kf-split em{min-width:44px}.kf-split span{white-space:normal;min-width:0}}
+@media (max-width:520px){.gline{min-width:0}.gr{display:flex;flex-wrap:wrap;gap:2px 8px}.gr .gl{min-width:44px}}

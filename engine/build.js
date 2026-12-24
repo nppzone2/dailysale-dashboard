@@ -155,6 +155,7 @@ function slice(st, keep) {
   Object.values(s.months).forEach(m => { m.rows = m.rows.filter(k); });
   const c = s.cur;
   c.target = (c.target || []).filter(k);
+  if (c.targetSO) c.targetSO = c.targetSO.filter(k);
   Object.keys(c.si || {}).forEach(d => { c.si[d] = c.si[d].filter(k); });
   Object.keys(c.siG || {}).forEach(d => { c.siG[d] = c.siG[d].filter(k); });
   c.inv = Object.fromEntries(Object.entries(c.inv || {}).filter(([key]) => keep(key.split('|')[1])));

@@ -99,7 +99,7 @@
     if (!rows.length) return '<p class="note">Chưa có target theo BrandFamily.</p>';
     const max = Math.max(1.1, mark * 1.1, ...rows.map(r => Math.max(r.si, r.so) / r.t)) ;
     const w = v => Math.max(0, Math.min(100, v / max * 100));
-    return `<div class="bp">${rows.map(r => { const a = r.si / r.t, b = r.so / r.t; const ok = a >= mark;
+    return `<div class="bp">${rows.map(r => { const a = r.si / r.t, b = r.so / r.tso; const ok = a >= mark;
       return `<div class="bp-row"><div class="bp-l"><b>${esc(r.k)}</b><span class="note">${fmt(r.t)} ${U()}</span></div>
         <div class="bp-t" title="${esc(r.k)}"><span class="bp-m" style="left:${w(mark)}%"></span>
           <i class="bp-si" style="width:${w(a)}%"></i><i class="bp-so" style="width:${w(b)}%"></i></div>
@@ -160,8 +160,11 @@
     const dSi = lastSi ? +lastSi.slice(6) : 0; const dSo = lastSo ? +lastSo.slice(6) : 0;
     const kD = m ? kDays(m) : 30, kSi = m && lastSi ? kElapsed(m, lastSi) : 0, kSo = m && lastSo ? kElapsed(m, lastSo) : 0;
     const rows = {};
-    const R = (c, sc) => rows[c + '|' + sc] || (rows[c + '|' + sc] = { c, sc, t: 0, si: 0, so: 0, st0: 0, dso: 0 });
-    (cur.target || []).forEach(([c, sc, v]) => { if (inScope(c) && inBrand(sc)) R(c, sc).t += v; });
+    const R = (c, sc) => rows[c + '|' + sc] || (rows[c + '|' + sc] = { c, sc, t: 0, tso: 0, si: 0, so: 0, st0: 0, dso: 0 });
+    // Target Sale In (t) và Target Sale Out (tso). File target cũ chỉ có 1 cột: dùng chung cho cả Sale In và Sale Out
+    const hasTso = (cur.targetSO || []).length > 0;
+    (cur.target || []).forEach(([c, sc, v]) => { if (inScope(c) && inBrand(sc)) { const o = R(c, sc); o.t += v; if (!hasTso) o.tso += v; } });
+    if (hasTso) cur.targetSO.forEach(([c, sc, v]) => { if (inScope(c) && inBrand(sc)) R(c, sc).tso += v; });
     siDays.forEach(d => cur.si[d].forEach(([c, sc, v]) => { if (inScope(c) && inBrand(sc)) R(c, sc).si += v; }));
     if (lastSo) cur.so[lastSo].rows.forEach(([c, sc, v]) => { if (inScope(c) && inBrand(sc)) R(c, sc).so += v; });
     // Thực đạt Sale In = SO Invoice + đơn Delivery (Online Order) chưa có trong SO Invoice (InvoiceNumber = Order Number)
@@ -170,14 +173,14 @@
     // Tồn kho đầu tháng (file Stock) + Sale Out bình quân ngày để tính số ngày tồn
     ((cur.stock || {}).rows || []).forEach(([c, sc, st, dso]) => { if (inScope(c) && inBrand(sc)) { const o = R(c, sc); o.st0 += st; o.dso += dso; } });
     const list = Object.values(rows);
-    list.forEach(r => { if ((r.t || r.si || r.so) && item(r.sc).hl == null) missingHl.add(r.sc); });
-    return { stockDate: (cur.stock || {}).date || '', m, D, siDays, soDays, lastSi, lastSo, dSi, dSo, kD, kSi, kSo, tgSi: kD ? kSi / kD : 0, tgSo: kD ? kSo / kD : 0, list, delivQ, delivN: delivNo.size };
+    list.forEach(r => { if ((r.t || r.tso || r.si || r.so) && item(r.sc).hl == null) missingHl.add(r.sc); });
+    return { stockDate: (cur.stock || {}).date || '', m, D, siDays, soDays, lastSi, lastSo, dSi, dSo, kD, kSi, kSo, tgSi: kD ? kSi / kD : 0, tgSo: kD ? kSo / kD : 0, hasTso, list, delivQ, delivN: delivNo.size };
   }
   const sumBy = (list, f) => list.reduce((s, r) => s + f(r), 0);
   function aggregate(list, keyF) {
     const out = {};
-    list.forEach(r => { const k = keyF(r); const o = out[k] || (out[k] = { k, t: 0, si: 0, so: 0, st0: 0, dso: 0, rows: [] });
-      o.t += conv(r.t, r.sc); o.si += conv(r.si, r.sc); o.so += conv(r.so, r.sc); o.st0 += conv(r.st0 || 0, r.sc); o.dso += conv(r.dso || 0, r.sc); o.rows.push(r); });
+    list.forEach(r => { const k = keyF(r); const o = out[k] || (out[k] = { k, t: 0, tso: 0, si: 0, so: 0, st0: 0, dso: 0, rows: [] });
+      o.t += conv(r.t, r.sc); o.tso += conv(r.tso || 0, r.sc); o.si += conv(r.si, r.sc); o.so += conv(r.so, r.sc); o.st0 += conv(r.st0 || 0, r.sc); o.dso += conv(r.dso || 0, r.sc); o.rows.push(r); });
     return out;
   }
 
@@ -307,10 +310,10 @@
     const histV = (mk, f) => { const rs = ((STATE.months[mk] || {}).rows || []).filter(r => inScope(r[0]) && inBrand(r[1]) && f(r)); return { si: sumBy(rs, r => hl ? r[5] : r[4]), so: sumBy(rs, r => hl ? r[7] : r[6]), has: !!STATE.months[mk] }; };
     const LMk = prevM(m), LYk = (+m.slice(0, 4) - 1) + m.slice(4, 6);
     const share = (mk, d) => kDays(mk) ? d / kDays(mk) : 0; // cùng kỳ = cả tháng × tỷ lệ số ngày KPI đã qua
-    const per = f => { const rs = L.filter(r => f(r)); const si = sumBy(rs, r => conv(r.si, r.sc)), so = sumBy(rs, r => conv(r.so, r.sc)), t = sumBy(rs, r => conv(r.t, r.sc));
+    const per = f => { const rs = L.filter(r => f(r)); const si = sumBy(rs, r => conv(r.si, r.sc)), so = sumBy(rs, r => conv(r.so, r.sc)), t = sumBy(rs, r => conv(r.t, r.sc)), tso = sumBy(rs, r => conv(r.tso || 0, r.sc));
       const lm = histV(LMk, r => f({ c: r[0], sc: r[1] })), ly = histV(LYk, r => f({ c: r[0], sc: r[1] }));
       const lmSi = lm.si * share(LMk, M.kSi), lmSo = lm.so * share(LMk, M.kSo), lySi = ly.si * share(LYk, M.kSi), lySo = ly.so * share(LYk, M.kSo);
-      return { t, si, so, lm, ly, gSiLM: lm.has && lmSi ? si / lmSi - 1 : NaN, gSoLM: lm.has && lmSo ? so / lmSo - 1 : NaN, gSiLY: ly.has && lySi ? si / lySi - 1 : NaN, gSoLY: ly.has && lySo ? so / lySo - 1 : NaN, lmSi, lmSo, lySi, lySo }; };
+      return { t, tso, si, so, lm, ly, gSiLM: lm.has && lmSi ? si / lmSi - 1 : NaN, gSoLM: lm.has && lmSo ? so / lmSo - 1 : NaN, gSiLY: ly.has && lySi ? si / lySi - 1 : NaN, gSoLY: ly.has && lySo ? so / lySo - 1 : NaN, lmSi, lmSo, lySi, lySo }; };
     // ASO
     const aso = STATE.cur.aso || null; const asoL = aso ? aso.list.filter(r => inScope(r[0])) : [];
     const vol = {}; (STATE.cur.ov || []).forEach(([c, o, g, b, qc, qh]) => { if (inScope(c) && (ui.brand === 'all' || b === ui.brand) && (ui.bgf === 'all' || g === ui.bgf)) { const k = c + '|' + o; vol[k] = (vol[k] || 0) + (hl ? qh : qc); } });
@@ -397,7 +400,7 @@
       <p>Sale In, Sale Out so với cùng kỳ tháng trước${hasLY ? ' và năm trước' : ''}; độ phủ outlet Active ASO và cơ cấu kênh Sdis / Off / On.</p></div></section>
     <div class="grid">
       ${kpi('Sale In MTD', fmt(T.si), `<div class="kpi-f"><b>${pct(T.t ? T.si / T.t : NaN)}</b> target · time gone ${pct(M.tgSi)}</div>${rowG('Growth', T.si, gr(T.gSiLM), gr(T.gSiLY))}`)}
-      ${kpi('Sale Out MTD', fmt(T.so), `<div class="kpi-f"><b>${pct(T.t ? T.so / T.t : NaN)}</b> target · time gone ${pct(M.tgSo)}</div>${rowG('Growth', T.so, gr(T.gSoLM), gr(T.gSoLY))}`)}
+      ${kpi('Sale Out MTD', fmt(T.so), `<div class="kpi-f"><b>${pct(T.tso ? T.so / T.tso : NaN)}</b> target · time gone ${pct(M.tgSo)}</div>${rowG('Growth', T.so, gr(T.gSoLM), gr(T.gSoLY))}`)}
       <div class="card c3 kpi hero"><div class="kpi-l">ASO Coverage</div><div class="kpi-v">${isFinite(A0.cov) ? pct(A0.cov) : '—'}</div><div class="kpi-f">${nf0.format(A0.buy)} / ${nf0.format(A0.act)} outlet Active ASO có mua${A0.extraN ? ` · +${A0.extraN} ngoài danh sách` : ''}</div><div class="bar"><i style="width:${Math.min(100, (A0.cov || 0) * 100)}%;background:#9FE3BC"></i></div></div>
       <div class="card c3 kpi"><div class="kpi-l">Direct / Indirect</div><div class="kpi-v">${vTot ? pct(dir.v / vTot) : '—'}<small>Direct</small></div><div class="kf-split"><div><span>Direct</span><b>${nf0.format(dir.buy)} outlet</b><em>${vTot ? pct(dir.v / vTot) : '—'} SL</em></div><div><span>Indirect (Sdis)</span><b>${nf0.format(ind.buy)} outlet</b><em>${vTot ? pct(ind.v / vTot) : '—'} SL</em></div></div><div class="mixbar"><i class="d" style="width:${vTot ? dir.v / vTot * 100 : 0}%"></i><i class="s" style="width:${vTot ? ind.v / vTot * 100 : 0}%"></i></div></div>
       <div class="card c12"><div class="card-h"><div><h2>Sale In · Sale Out so với cùng kỳ</h2><p class="sub">Đơn vị ${U()} · ${cmpTxt}${hasLY ? '' : ` · chưa có dữ liệu ${lyN}, upload file Target_Total_${LYk} để so với năm trước`}</p></div></div>
@@ -588,10 +591,10 @@
     const nfU = ui.unit === 'hl' ? '#,##0.0' : '#,##0'; const rnd = v => ui.unit === 'hl' ? Math.round(v * 10) / 10 : Math.round(v);
     const H = ['Khu vực', 'NPP', 'Target', 'Sale In', 'Pending', '% đạt SI', 'Còn lại SI', 'Trạng thái SI', 'Sale Out', '% đạt SO', 'Còn lại SO', 'Trạng thái SO', ...(hasStock ? [`Tồn ${fD(M.stockDate)}`, 'Tồn hiện tại', 'Ngày tồn', 'Đánh giá tồn'] : [])];
     const line = (a, n, o, kind) => {
-      const aSi = o.t ? (o.si + (o.pd || 0)) / o.t : NaN, aSo = o.t ? o.so / o.t : NaN; const sSi = stTxt(aSi, M.tgSi), sSo = stTxt(aSo, M.tgSo);
+      const aSi = o.t ? (o.si + (o.pd || 0)) / o.t : NaN, aSo = o.tso ? o.so / o.tso : NaN; const sSi = stTxt(aSi, M.tgSi), sSo = stTxt(aSo, M.tgSo);
       const now = o.st0 + o.si - o.so; const d = o.dso ? Math.max(0, now) / o.dso : NaN;
       const sSt = !isFinite(d) ? ['—', 'info'] : d < SD.low ? ['Thấp', 'org'] : d > SD.high ? ['Cao', 'bad'] : ['Chuẩn', 'good'];
-      const v = [a, n, rnd(o.t), rnd(o.si), rnd(o.pd || 0), isFinite(aSi) ? aSi : null, rnd(Math.max(0, o.t - o.si - (o.pd || 0))), sSi[0], rnd(o.so), isFinite(aSo) ? aSo : null, rnd(Math.max(0, o.t - o.so)), sSo[0],
+      const v = [a, n, rnd(o.t), rnd(o.si), rnd(o.pd || 0), isFinite(aSi) ? aSi : null, rnd(Math.max(0, o.t - o.si - (o.pd || 0))), sSi[0], rnd(o.so), isFinite(aSo) ? aSo : null, rnd(Math.max(0, o.tso - o.so)), sSo[0],
         ...(hasStock ? [rnd(o.st0), rnd(now), isFinite(d) ? Math.round(d * 10) / 10 : null, sSt[0]] : [])];
       const dark = kind === 'area';
       return { v, kind, s: (k, base) => {
@@ -618,7 +621,7 @@
       note: 'Trạng thái: Đạt khi % đạt ≥ time gone, Sát khi ≥ 90% time gone, còn lại là Chậm.' + (hasStock ? ` Tồn hiện tại = Tồn ${fD(M.stockDate)} + Sale In − Sale Out (ước tính); Ngày tồn theo Sale Out bình quân ngày; phù hợp ${nf1.format(SD.low)}–${nf1.format(SD.high)} ngày.` : ''),
       H, body, leftCols: 2, sepCols: hasStock ? [2, 3, 7, 11] : [2, 3, 7],
       widths: [10, 13, 12, 12, 9, 12, 11, 12, 9, 12, 11, ...(hasStock ? [11, 12, 9, 11] : [])],
-      concl: [`Sale In đạt ${pct(T.t ? T.si / T.t : NaN)} target so với time gone ${pct(M.tgSi)}; Sale Out đạt ${pct(T.t ? T.so / T.t : NaN)}.`,
+      concl: [`Sale In đạt ${pct(T.t ? T.si / T.t : NaN)} target so với time gone ${pct(M.tgSi)}; Sale Out đạt ${pct(T.tso ? T.so / T.tso : NaN)}.`,
         hasStock && T.dso ? `Tồn kho ước tính hiện tại đủ bán ${nf1.format(Math.max(0, T.st0 + T.si - T.so) / T.dso)} ngày.` : ''].filter(Boolean) }, ev.currentTarget);
   }
 
@@ -739,8 +742,8 @@
   function viewProgress() {
     const M = curModel(); const L = M.list;
     if (!M.m) return '<div class="card empty">Chưa có dữ liệu tháng hiện hành.</div>';
-    const T = sumBy(L, r => conv(r.t, r.sc)), SI = sumBy(L, r => conv(r.si, r.sc)), SO = sumBy(L, r => conv(r.so, r.sc));
-    const aSi = SI / T, aSo = SO / T; const remSi = Math.max(0, T - SI), remSo = Math.max(0, T - SO);
+    const T = sumBy(L, r => conv(r.t, r.sc)), TSO = sumBy(L, r => conv(r.tso || 0, r.sc)), SI = sumBy(L, r => conv(r.si, r.sc)), SO = sumBy(L, r => conv(r.so, r.sc));
+    const aSi = SI / T, aSo = SO / TSO; const remSi = Math.max(0, T - SI), remSo = Math.max(0, TSO - SO);
     const groups = aggregate(L, r => grp(r.sc));
     const cSi = css('--si'), cSo = css('--so'), cT = css('--target');
     let body = '';
@@ -753,7 +756,7 @@
     const bgFilter = `<div class="minif"><div class="fld"><label for="bg-g">Group</label><select id="bg-g"><option value="">Tất cả</option>${gList.map(g => `<option value="${esc(g)}"${ui.bgG === g ? ' selected' : ''}>${esc(g)}</option>`).join('')}</select></div>
       ${msHtml('bgS', 'SKU', skuOpts.map(sc => [sc, sc + (item(sc).b ? ' · ' + item(sc).b : '')]))}</div>`;
     const fRows = L.filter(r => (!ui.bgG || grp(r.sc) === ui.bgG) && (!selS.length || selS.includes(r.sc)));
-    const fT = sumBy(fRows, r => conv(r.t, r.sc)), fSI = sumBy(fRows, r => conv(r.si, r.sc)), fSO = sumBy(fRows, r => conv(r.so, r.sc));
+    const fT = sumBy(fRows, r => conv(r.t, r.sc)), fTSO = sumBy(fRows, r => conv(r.tso || 0, r.sc)), fSI = sumBy(fRows, r => conv(r.si, r.sc)), fSO = sumBy(fRows, r => conv(r.so, r.sc));
     // Pending (SO chờ giao) theo cùng bộ lọc Group / SKU của bảng
     const PDb = pendingOrders().filter(o => (!ui.bgG || grp(o[3]) === ui.bgG) && (!selS.length || selS.includes(o[3])));
     const pdG = {}, pdS = {}, pdNS = {};
@@ -772,14 +775,14 @@
           if (op) { let pa = null; Object.values(aggregate(s.rows, r => r.c)).filter(n => n.t || n.si || n.so).sort((a, b) => nppCmp(a.k, b.k)).forEach(n => { n.pd = pdNS[n.k + '|' + s.k] || 0; const ar = areaOf(n.k); body += rowHtml(n.k, n, pa !== null && ar !== pa ? 'nsku ablk' : 'nsku'); pa = ar; }); }
         }); }
     });
-    body += rowHtml(ui.bgG || selS.length ? 'Tổng (theo bộ lọc)' : 'Tổng', ui.bgG || selS.length ? { t: fT, si: fSI, so: fSO, pd: pdAll } : { t: T, si: SI, so: SO, pd: pdAll }, 'tot');
+    body += rowHtml(ui.bgG || selS.length ? 'Tổng (theo bộ lọc)' : 'Tổng', ui.bgG || selS.length ? { t: fT, tso: fTSO, si: fSI, so: fSO, pd: pdAll } : { t: T, tso: TSO, si: SI, so: SO, pd: pdAll }, 'tot');
     function rowHtml(label, o, cls, attr = '') {
-      const a1 = o.t ? (o.si + (o.pd || 0)) / o.t : NaN, a2 = o.t ? o.so / o.t : NaN; const r1 = o.t - o.si - (o.pd || 0), r2 = o.t - o.so;
+      const a1 = o.t ? (o.si + (o.pd || 0)) / o.t : NaN, a2 = o.tso ? o.so / o.tso : NaN; const r1 = o.t - o.si - (o.pd || 0), r2 = o.tso - o.so;
       const bar = (a, c) => `<span class="mini"><i style="width:${Math.min(100, (a || 0) * 100)}%;background:${c}"></i></span>`;
       const remCell = r => r > 0 ? `<span class="rem">${fmt(r)}</span>` : `<span class="neg">Vượt ${fmt(-r)}</span>`;
       const lead = cls.startsWith('nsku') ? `<td>${esc(areaOf(label))}</td><td class="skuc"><b class="nppn">${esc(label)}</b></td>`
         : cls.startsWith('sku') ? `<td>${esc(item(label).b || '—')}</td><td class="skuc">${attr.includes('data-fold') ? '<span class="caret">▸</span> ' : ''}${esc(label)}</td>` : `<td colspan="2">${label}</td>`;
-      return `<tr class="${cls}" ${attr}>${lead}<td>${fmt(o.t)}</td><td>${fmt(o.si)}</td><td>${fmt(o.pd || 0)}</td><td>${pctT(a1, M.tgSi)}${bar(a1, cSi)}</td><td>${remCell(r1)}</td><td>${fmt(o.so)}</td><td>${pctT(a2, M.tgSo)}${bar(a2, cSo)}</td><td>${remCell(r2)}</td></tr>`;
+      return `<tr class="${cls}" ${attr}>${lead}<td>${fmt(o.t)}</td><td>${fmt(o.si)}</td><td>${fmt(o.pd || 0)}</td><td>${pctT(a1, M.tgSi)}${bar(a1, cSi)}</td><td>${remCell(r1)}</td>${M.hasTso ? `<td>${fmt(o.tso)}</td>` : ''}<td>${fmt(o.so)}</td><td>${pctT(a2, M.tgSo)}${bar(a2, cSo)}</td><td>${remCell(r2)}</td></tr>`;
     }
     const labels = Array.from({ length: M.D }, (_, i) => String(i + 1));
     const daily = Array(M.D).fill(null); M.siDays.forEach(d => { daily[+d.slice(6) - 1] = sumBy(STATE.cur.si[d].filter(r => inScope(r[0]) && inBrand(r[1])), r => conv(r[2], r[1])); });
@@ -810,7 +813,7 @@
       const stockCells = o => { const now = o.st0 + o.si - o.so; const d = o.dso ? Math.max(0, now) / o.dso : NaN;
         const pill = !isFinite(d) ? '<span class="note">—</span>' : d < SD.low ? '<span class="pill orange" title="Tồn thấp">Thấp</span>' : d > SD.high ? '<span class="pill bad" title="Tồn cao">Cao</span>' : '<span class="pill good" title="Tồn phù hợp">Chuẩn</span>';
         return `<td class="gs">${fmt(o.st0)}</td><td><b>${fmt(now)}</b></td><td>${isFinite(d) ? nf1.format(d) : '—'}</td><td>${pill}</td>`; };
-      const cells = o => `<td class="gs">${fmt(o.t)}</td><td class="gs">${fmt(o.si)}</td><td>${fmt(o.pd || 0)}</td><td>${o.t ? pctT((o.si + (o.pd || 0)) / o.t, M.tgSi) : '—'}</td><td class="rem">${fmt(Math.max(0, o.t - o.si - (o.pd || 0)))}</td><td>${status(o.t ? (o.si + (o.pd || 0)) / o.t : NaN, M.tgSi)}</td><td class="gs">${fmt(o.so)}</td><td>${o.t ? pctT(o.so / o.t, M.tgSo) : '—'}</td><td class="rem">${fmt(Math.max(0, o.t - o.so))}</td><td>${status(o.t ? o.so / o.t : NaN, M.tgSo)}</td>${hasStock ? stockCells(o) : ''}`;
+      const cells = o => `<td class="gs">${fmt(o.t)}</td><td class="gs">${fmt(o.si)}</td><td>${fmt(o.pd || 0)}</td><td>${o.t ? pctT((o.si + (o.pd || 0)) / o.t, M.tgSi) : '—'}</td><td class="rem">${fmt(Math.max(0, o.t - o.si - (o.pd || 0)))}</td><td>${status(o.t ? (o.si + (o.pd || 0)) / o.t : NaN, M.tgSi)}</td>${M.hasTso ? `<td class="gs">${fmt(o.tso)}</td><td>${fmt(o.so)}</td>` : `<td class="gs">${fmt(o.so)}</td>`}<td>${o.tso ? pctT(o.so / o.tso, M.tgSo) : '—'}</td><td class="rem">${fmt(Math.max(0, o.tso - o.so))}</td><td>${status(o.tso ? o.so / o.tso : NaN, M.tgSo)}</td>${hasStock ? stockCells(o) : ''}`;
       const sumO = os => ({ t: sumBy(os, o => o.t), si: sumBy(os, o => o.si), so: sumBy(os, o => o.so), st0: sumBy(os, o => o.st0), dso: sumBy(os, o => o.dso), pd: sumBy(os, o => o.pd || 0) });
       const groupsA = byArea(Object.keys(byN).filter(c => byN[c].t || byN[c].si || byN[c].so));
       let rb = '';
@@ -824,8 +827,8 @@
       rb += `<tr class="tot"><td title="${ui.bdA.size || ui.bdN.size || ui.bdG.size ? 'Tổng theo bộ lọc' : 'Tổng'}">Tổng${ui.bdA.size || ui.bdN.size || ui.bdG.size ? '*' : ''}</td><td></td>${cells({ ...sumO(Object.values(byN)), pd: sumBy(PDo, o => conv(o[4], o[3])) })}</tr>`;
       lastBoard = { M, byN, groupsA, sumO, hasStock, SD, pdG };
       board = `<div class="card c12"><div class="card-h"><div><h2>Tiến độ theo Khu vực / NPP</h2><p class="sub">${ui.bdA.size || ui.bdN.size || ui.bdG.size ? '<b>* Đang lọc:</b> ' + esc([...ui.bdA, ...ui.bdN, ...ui.bdG].join(', ')) + ' · ' : ''}Bấm mũi tên hoặc tên NPP để xem chi tiết · % đạt SI = (Sale In + Pending) ÷ Target · Còn lại = Target − Sale In − Pending · time gone ${pct(M.tgSi)} · đơn vị ${U()}${hasStock ? ` · Tồn hiện tại = Tồn ${fD(M.stockDate)} + Sale In − Sale Out (ước tính); Ngày tồn theo Sale Out bình quân ngày, phù hợp ${nf1.format(SD.low)}–${nf1.format(SD.high)} ngày` : ''}</p></div>${bdFilter}<button class="btn" id="xl-board">Tải Excel</button></div>
-      <div class="tw"><table class="rank ag frz2 cmp"><thead><tr><th rowspan="2">Khu vực</th><th rowspan="2">NPP</th><th rowspan="2" class="gs">Target</th><th colspan="5" class="gh gs">Sale In</th><th colspan="4" class="gh gs">Sale Out</th>${hasStock ? '<th colspan="4" class="gh gs">Tồn kho</th>' : ''}</tr>
-        <tr class="h2"><th class="gs">Thực đạt</th><th>Pending</th><th>% đạt</th><th>Còn lại</th><th>TT</th><th class="gs">Thực đạt</th><th>% đạt</th><th>Còn lại</th><th>TT</th>${hasStock ? `<th class="gs" title="Tồn đầu ngày theo file Stock">${fD(M.stockDate)}</th><th title="Tồn đầu tháng + Sale In MTD − Sale Out MTD">Hiện tại</th><th title="Tồn hiện tại ÷ Sale Out bình quân ngày (30 ngày trước ${fD(M.stockDate)})">Ngày</th><th>Đánh giá</th>` : ''}</tr></thead><tbody>${rb}</tbody></table></div></div>`;
+      <div class="tw"><table class="rank ag frz2 cmp"><thead><tr><th rowspan="2">Khu vực</th><th rowspan="2">NPP</th><th rowspan="2" class="gs">${M.hasTso ? 'Target SI' : 'Target'}</th><th colspan="5" class="gh gs">Sale In</th><th colspan="${M.hasTso ? 5 : 4}" class="gh gs">Sale Out</th>${hasStock ? '<th colspan="4" class="gh gs">Tồn kho</th>' : ''}</tr>
+        <tr class="h2"><th class="gs">Thực đạt</th><th>Pending</th><th>% đạt</th><th>Còn lại</th><th>TT</th>${M.hasTso ? '<th class="gs">Target</th><th>Thực đạt</th>' : '<th class="gs">Thực đạt</th>'}<th>% đạt</th><th>Còn lại</th><th>TT</th>${hasStock ? `<th class="gs" title="Tồn đầu ngày theo file Stock">${fD(M.stockDate)}</th><th title="Tồn đầu tháng + Sale In MTD − Sale Out MTD">Hiện tại</th><th title="Tồn hiện tại ÷ Sale Out bình quân ngày (30 ngày trước ${fD(M.stockDate)})">Ngày</th><th>Đánh giá</th>` : ''}</tr></thead><tbody>${rb}</tbody></table></div></div>`;
     }
     let cover = '';
     if (M.lastSo) {
@@ -852,7 +855,7 @@
       <div class="mb-days"><span class="mb-l"></span><div>${Array.from({ length: M.D }, (_, i) => `<span class="${i < M.dSi ? 'on' : ''}${i + 1 === M.dSi ? ' cur' : ''}">${(i === 0 || (i + 1) % 5 === 0 || i + 1 === M.dSi) ? i + 1 : ''}</span>`).join('')}</div><span class="mb-v"></span></div>
     </div>
     <div class="grid">
-      <div class="card c3 kpi"><div class="kpi-l">Target tháng</div><div class="srcnote">Target Current Month ${fM(M.m)}</div><div class="kpi-v">${fmt(T)}<small>${U()}</small></div><div class="kpi-f">Time gone <b>${pct(M.tgSi)}</b></div><div class="bar"><i style="width:${M.tgSi * 100}%;background:var(--target)"></i></div></div>
+      <div class="card c3 kpi"><div class="kpi-l">${M.hasTso ? 'Target Sale In' : 'Target tháng'}</div><div class="srcnote">Target Current Month ${fM(M.m)}</div><div class="kpi-v">${fmt(T)}<small>${U()}</small></div><div class="kpi-f">${M.hasTso ? `Target Sale Out <b>${fmt(TSO)}</b> ${U()} · ` : ''}Time gone <b>${pct(M.tgSi)}</b></div><div class="bar"><i style="width:${M.tgSi * 100}%;background:var(--target)"></i></div></div>
       <div class="card c3 kpi${aSi < M.tgSi ? ' slowcard' : ''}"><div class="kpi-l">Sale In MTD</div><div class="srcnote" title="SO Invoice + đơn Delivery chưa có hoá đơn">${M.siDays.length ? fD(M.siDays[0]) + ' → ' + fD(M.lastSi) : 'Chưa có số liệu'}${M.delivN ? ` · +${M.delivN} đơn Delivery` : ''}</div><div class="kpi-v">${fmt(SI)}<small>${U()}</small></div><div class="kpi-f"><b>${pct(aSi)}</b> target ${status(aSi, M.tgSi)}</div><div class="bar"><i style="width:${Math.min(100, aSi * 100)}%;background:var(--si)"></i><span class="tg" style="left:${M.tgSi * 100}%" title="Time gone"></span></div></div>
       <div class="card c3 kpi${aSo < M.tgSo ? ' slowcard' : ''}"><div class="kpi-l">Sale Out MTD</div><div class="srcnote">${M.lastSo ? '01/' + M.m.slice(4, 6) + ' → ' + fD(M.lastSo) : 'Chưa có số liệu'}</div><div class="kpi-v">${fmt(SO)}<small>${U()}</small></div><div class="kpi-f"><b>${pct(aSo)}</b> target ${status(aSo, M.tgSo)}</div><div class="bar"><i style="width:${Math.min(100, aSo * 100)}%;background:var(--so)"></i><span class="tg" style="left:${M.tgSo * 100}%" title="Time gone"></span></div></div>
       <div class="card c3 kpi"><div class="kpi-l">Còn lại đến cuối tháng</div><div class="srcnote">Target − thực đạt MTD</div>
@@ -861,7 +864,7 @@
 
       ${pendingCard()}
       <div class="card c12"><div class="card-h"><div><h2>Còn lại theo BrandGroup</h2><p class="sub">Target − thực đạt lũy kế · bấm BrandGroup để xem từng SKU, bấm SKU để xem theo NPP · đơn vị ${U()}</p></div>${bgFilter}</div>
-        ${hlNote()}<div class="tw"><table class="sticky1 tgt bgt"><thead><tr><th rowspan="2">BrandFamily</th><th rowspan="2">SKU</th><th rowspan="2" class="gs">Target</th><th colspan="4" class="gh gs">Sale In</th><th colspan="3" class="gh gs">Sale Out</th></tr><tr class="h2"><th class="gs">Thực đạt</th><th>Pending</th><th>% đạt</th><th>Còn lại</th><th class="gs">Thực đạt</th><th>% đạt</th><th>Còn lại</th></tr></thead><tbody>${body}</tbody></table></div></div>
+        ${hlNote()}<div class="tw"><table class="sticky1 tgt bgt"><thead><tr><th rowspan="2">BrandFamily</th><th rowspan="2">SKU</th><th rowspan="2" class="gs">${M.hasTso ? 'Target SI' : 'Target'}</th><th colspan="4" class="gh gs">Sale In</th><th colspan="${M.hasTso ? 4 : 3}" class="gh gs">Sale Out</th></tr><tr class="h2"><th class="gs">Thực đạt</th><th>Pending</th><th>% đạt</th><th>Còn lại</th>${M.hasTso ? '<th class="gs">Target</th><th>Thực đạt</th>' : '<th class="gs">Thực đạt</th>'}<th>% đạt</th><th>Còn lại</th></tr></thead><tbody>${body}</tbody></table></div></div>
 
       ${board}
       <div class="card c12"><div class="card-h"><div><h2>Tiến độ theo BrandFamily</h2><p class="sub">% đạt target tháng · vạch đứng là time gone ${pct(M.tgSi)}</p></div>${legend([['Sale In', cSi], ['Sale Out', cSo]])}</div>
@@ -1820,9 +1823,9 @@
     const PDx = pendingOrders(); const pdNSx = {}, pdGx = {}; PDx.forEach(o => { const v = conv(o[4], o[3]); const k = o[0] + '|' + o[3]; pdNSx[k] = (pdNSx[k] || 0) + v; const g = grp(o[3]); pdGx[g] = (pdGx[g] || 0) + v; });
     const rows = [['Tháng', 'Đến ngày', 'Mã NPP', 'ShortCode', 'BrandFamily', 'BrandGroup', 'Target (Case)', 'Sale In (Case)', 'Pending (Case)', '% SI', 'Còn lại SI (Case)', 'Sale Out (Case)', '% SO', 'Còn lại SO (Case)', 'hl/case', 'Target (HL)', 'Sale In (HL)', 'Sale Out (HL)']];
     M.list.filter(r => r.t || r.si || r.so).sort((a, b) => nppCmp(a.c, b.c) || GROUPS.indexOf(grp(a.sc)) - GROUPS.indexOf(grp(b.sc)) || a.sc.localeCompare(b.sc)).forEach(r => { const hl = item(r.sc).hl || 0; const pdv = pdNSx[r.c + '|' + r.sc] || 0; const rem = Math.max(0, r.t - r.si - pdv);
-      rows.push([fM(M.m), fD(M.lastSi), r.c, r.sc, item(r.sc).b || '', grp(r.sc), r.t, r.si, pdv, r.t ? Math.round((r.si + pdv) / r.t * 1000) / 10 : null, rem, r.so, r.t ? Math.round(r.so / r.t * 1000) / 10 : null, Math.max(0, r.t - r.so), hl, Math.round(r.t * hl * 100) / 100, Math.round(r.si * hl * 100) / 100, Math.round(r.so * hl * 100) / 100]); });
+      rows.push([fM(M.m), fD(M.lastSi), r.c, r.sc, item(r.sc).b || '', grp(r.sc), r.t, r.si, pdv, r.t ? Math.round((r.si + pdv) / r.t * 1000) / 10 : null, rem, r.so, r.tso ? Math.round(r.so / r.tso * 1000) / 10 : null, Math.max(0, r.tso - r.so), hl, Math.round(r.t * hl * 100) / 100, Math.round(r.si * hl * 100) / 100, Math.round(r.so * hl * 100) / 100]); });
     const g = aggregate(M.list, r => grp(r.sc)); const sum = [['BrandGroup', 'Target', 'Sale In', 'Pending', '% SI', 'Còn lại SI', 'Sale Out', '% SO', 'Còn lại SO', 'Đơn vị']];
-    GROUPS.filter(k => g[k]).forEach(k => { const o = g[k]; const pd = pdGx[k] || 0; sum.push([k, round(o.t), round(o.si), round(pd), o.t ? Math.round((o.si + pd) / o.t * 1000) / 10 : null, round(Math.max(0, o.t - o.si - pd)), round(o.so), o.t ? Math.round(o.so / o.t * 1000) / 10 : null, round(Math.max(0, o.t - o.so)), U()]); });
+    GROUPS.filter(k => g[k]).forEach(k => { const o = g[k]; const pd = pdGx[k] || 0; sum.push([k, round(o.t), round(o.si), round(pd), o.t ? Math.round((o.si + pd) / o.t * 1000) / 10 : null, round(Math.max(0, o.t - o.si - pd)), round(o.so), o.tso ? Math.round(o.so / o.tso * 1000) / 10 : null, round(Math.max(0, o.tso - o.so)), U()]); });
     function round(v) { return ui.unit === 'hl' ? Math.round(v * 10) / 10 : Math.round(v); }
     saveXlsx(`TienDo_${M.m}_${M.lastSi}_${scopeTag()}.xlsx`, [['Còn lại theo BrandGroup', sum, [16]], ['Chi tiết SKU', rows, [9, 9, 9, 10, 12]]], ev.currentTarget);
   }

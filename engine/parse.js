@@ -2,7 +2,7 @@
 const KINDS = {
   items:   { label: 'Item Master',              need: ['ShortCode', 'BrandGroup', 'hl'] },
   hist:    { label: 'Target Total (lịch sử)',   need: ['Target (Case)', 'calendar_month', 'Distributor_Name'] },
-  target:  { label: 'Target Current Month',     need: ['Ref', 'Alpha_Name', 'Unit'] },
+  target:  { label: 'Target Current Month',     need: ['Ref', 'Alpha_Name', ['Unit', 'Target Sale In']] },
   hist2:   { label: 'Target Total (lịch sử, dạng dài Sales_Target)', need: ['Sales_Target', ['Calendar_month', 'calendar_month'], 'Distributor_Name'] },
   sales:   { label: 'Sale In/Out theo tháng (Case, dạng dài)', need: ['Customer_Name', 'TypeName', 'Calendar_Month', 'ValueFormat'] },
   si:      { label: 'SO Invoice (Sale In)',     need: ['InvoiceNumber', ['UOM_Invoice', 'Sales_Volume'], 'Date_ID'] },
@@ -176,12 +176,12 @@ function applyParsed(state, p, opts = {}) {
       lines.push([d, c, cleanStr(g(r, 'InvoiceNumber')), has('Document Type') ? cleanStr(g(r, 'Document Type')) : '', st, sc, q]);
     });
     if (maxM && maxM !== state.cur.month) {
-      const keepTarget = opts.month === maxM ? state.cur.target : [];
+      const keepTarget = opts.month === maxM ? state.cur.target : []; const keepTso = opts.month === maxM ? state.cur.targetSO : null;
       const keepAlloc = opts.month === maxM ? state.cur.alloc : [];
       const keepStock = state.cur.stock && (state.cur.stock.date || '').slice(0, 6) === maxM ? state.cur.stock : null;
       const keepAso = state.cur.aso && state.cur.aso.month === maxM ? state.cur.aso : null;
       const keepStockH = Object.fromEntries(Object.entries(state.cur.stockH || {}).filter(([d]) => d.slice(0, 6) === maxM));
-      resetCur(state, maxM); state.cur.target = keepTarget; state.cur.alloc = keepAlloc; if (keepStock) state.cur.stock = keepStock; if (Object.keys(keepStockH).length) state.cur.stockH = keepStockH; if (keepAso) state.cur.aso = keepAso;
+      resetCur(state, maxM); state.cur.target = keepTarget; if (keepTso) state.cur.targetSO = keepTso; state.cur.alloc = keepAlloc; if (keepStock) state.cur.stock = keepStock; if (Object.keys(keepStockH).length) state.cur.stockH = keepStockH; if (keepAso) state.cur.aso = keepAso;
     }
     // Hàng Gratis (Sales_Amount = 0): lưu riêng để dashboard bật/tắt cộng vào Sale In
     const gr = {};
@@ -303,13 +303,19 @@ function applyParsed(state, p, opts = {}) {
   if (p.kind === 'target') {
     const m = opts.month || state.cur.month;
     if (m && m !== state.cur.month) resetCur(state, m);
-    state.cur.target = p.rows.map(r => {
+    // File 1 cột (Unit): target chung. File 2 cột (Target Sale In, Target Sale Out): lưu riêng target Sale Out
+    const two = has('Target Sale In') && has('Target Sale Out');
+    const ts = [], tso = [];
+    p.rows.forEach(r => {
       const c = cleanStr(g(r, 'Alpha_Name')); const sc = cleanStr(g(r, 'ShortCode'));
-      if (!c || !sc) return null;
+      if (!c || !sc) return;
       if (!state.npps[c]) state.npps[c] = { name: '', area: '' };
-      return [c, sc, num(g(r, 'Unit'))];
-    }).filter(Boolean);
-    msg.note = 'Gán cho tháng ' + fmtMonth(state.cur.month);
+      ts.push([c, sc, num(g(r, two ? 'Target Sale In' : 'Unit'))]);
+      if (two) tso.push([c, sc, num(g(r, 'Target Sale Out'))]);
+    });
+    state.cur.target = ts; if (two) state.cur.targetSO = tso; else delete state.cur.targetSO;
+    const sum = a => Math.round(a.reduce((x, r) => x + r[2], 0));
+    msg.note = 'Gán cho tháng ' + fmtMonth(state.cur.month) + (two ? ` · Target Sale In ${sum(ts).toLocaleString('vi-VN')} case · Target Sale Out ${sum(tso).toLocaleString('vi-VN')} case` : ' · một target chung cho Sale In và Sale Out');
   }
 
   if (p.kind === 'sodd') {
