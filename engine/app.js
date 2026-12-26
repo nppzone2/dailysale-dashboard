@@ -1079,9 +1079,9 @@
     // Danh sách đơn: xen dòng Tổng theo từng NPP (Case, HL, số đơn)
     const canEdit = ROLE && ROLE.type === 'admin';
     const stCell = o => { const ch = o[2] !== ordSrvOrig(o); const tag = ch ? `<span class="pill orange" title="Gốc: ${esc(ordSrvOrig(o))}${ORDL[String(o[1])] ? ' · chưa upload' : ' · đã upload'}">đã sửa</span>` : '';
-      if (!canEdit || !/back\s*-?\s*order|approve/i.test(o[2] + ' ' + ordSrvOrig(o))) return esc(o[2]) + tag;
+      if (!canEdit || !/back\s*-?\s*order|approve/i.test(o[2] + ' ' + ordSrvOrig(o))) return tag + esc(o[2]);
       const v = /back/i.test(o[2]) ? 'Backorder' : 'Order Approve';
-      return `<select class="ostat" data-so="${esc(o[1])}" aria-label="Trạng thái đơn ${esc(o[1])}"><option ${v === 'Backorder' ? 'selected' : ''}>Backorder</option><option ${v === 'Order Approve' ? 'selected' : ''}>Order Approve</option></select>${tag}`; };
+      return `<select class="ostat" data-so="${esc(o[1])}" aria-label="Trạng thái đơn ${esc(o[1])}"><option ${v === 'Backorder' ? 'selected' : ''}>Backorder</option><option ${v === 'Order Approve' ? 'selected' : ''}>Order Approve</option></select>`.replace(/^/, tag); };
     const orderRow = o => `<tr><td>${esc(o[0])}</td><td><span class="socell" data-so="${esc(o[1])}" role="button" tabindex="0" title="Bấm để copy số SO">${esc(o[1])}</span></td><td>${stCell(o)}</td><td>${esc(o[5])}</td><td>${esc(o[6])}</td><td><b>${esc(o[3])}</b></td><td>${fmtC(o[4])}</td><td>${nf1.format(o[4] * (item(o[3]).hl || 0))}</td></tr>`;
     const withNppTotal = arr => { let out = ''; let i = 0; while (i < arr.length) { const c = arr[i][0]; const ords = new Set(); let cs = 0, hs = 0;
         while (i < arr.length && arr[i][0] === c) { const o = arr[i]; out += orderRow(o); cs += o[4]; hs += o[4] * (item(o[3]).hl || 0); ords.add(o[1]); i++; }

@@ -674,6 +674,6 @@ a.btn{text-decoration:none;color:var(--ink)}a.btn.primary{color:#fff}
 .ordbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:10px 0;padding:10px 12px;border:1px dashed var(--brand);border-radius:10px;background:var(--brand-soft)}
 .ordbar .note{flex:1 1 260px}
 select.ostat{font:inherit;font-size:12px;padding:2px 4px;border:1px solid var(--line);border-radius:6px;background:var(--card);max-width:130px}
-td .pill.orange{margin-left:4px;font-size:10px}
+td .pill.orange{margin-right:6px;font-size:10px;white-space:nowrap}
 @media (max-width:520px){.ordbar .btn{flex:1 1 100%;justify-content:center}select.ostat{font-size:10px;max-width:96px}}
 
