@@ -11,13 +11,14 @@ const KINDS = {
   outl:    { label: 'Outlet Allocation (danh sách outlet + L3M)', need: ['OutletID', 'Supplier Name', 'HS2 (L3M)', 'TS25 (L3M)', 'Other SKU (L3M)'] },
   allocdates: { label: 'Allocation · Upload Date', need: ['WEEK', 'WEEK No'] },
   orders:  { label: 'Online Order (SO chờ giao)', need: ['Order Number', 'Status', 'ShortCode', 'Sum of Case'] },
+  ostat:   { label: 'Điều chỉnh trạng thái Online Order', need: ['SO_Number', 'New_Status'] },
   sodd:    { label: 'SaleOut by DeliveryDate', need: ['Seller_Name', 'Outlet_ID', 'FullDelivDateTime', 'Quantity'] },
   aso:     { label: 'Active ASO (danh sách outlet đầu tháng)', need: ['OutletID', 'Outlet_Type', 'Distributor_Name', 'StartDate'] },
   stock:   { label: 'Tồn kho theo ngày (Inventory)', need: ['Alpha_Name', 'ShortCode', ['Sum of Stock', 'Stock']] },
   ref:     { label: 'Tham chiếu xe (Ontop HL, HL của 1 xe)', need: ['NPP', ['HL của 1 xe', 'HL trên 1 xe', 'HL/xe', 'HL/Xe']] },
   sbd:     { label: 'Dis Sale by Date (Sale In theo ngày order)', need: [['Order Date', 'OrderDate'], ['Calendar_Day_Name', 'ConfirmDate', 'Invoice Date', 'InvoiceDate'], 'ShortCode', 'Unit'] }
 };
-const KIND_ORDER = ['items', 'hist', 'hist2', 'sales', 'si', 'sbd', 'so', 'sodd', 'orders', 'alloc', 'allocdates', 'outl', 'target', 'stock', 'aso', 'ref'];
+const KIND_ORDER = ['items', 'hist', 'hist2', 'sales', 'si', 'sbd', 'so', 'sodd', 'orders', 'ostat', 'alloc', 'allocdates', 'outl', 'target', 'stock', 'aso', 'ref'];
 
 function cleanStr(v) { return v == null ? '' : String(v).trim(); }
 function num(v) { const n = typeof v === 'number' ? v : parseFloat(String(v ?? '').replace(/,/g, '')); return isFinite(n) ? n : 0; }
@@ -289,7 +290,20 @@ function applyParsed(state, p, opts = {}) {
       return [c, cleanStr(g(r, 'Order Number')), cleanStr(g(r, 'Status')), sc, num(g(r, 'Sum of Case')),
         od ? dd(g(r, od)) : '', has('Promised Delivery') ? cleanStr(g(r, 'Promised Delivery')) : '', has('Item B.O') ? cleanStr(g(r, 'Item B.O')) : '', iv ? dd(g(r, iv)) : '', sy ? cleanStr(g(r, sy)) : null];
     }).filter(Boolean);
+    // File Online Order mới: bỏ mọi điều chỉnh trạng thái trước đó
+    state.cur.ordersAt = now; delete state.cur.ordOv;
     msg.note = new Set(state.cur.orders.map(o => o[1])).size + ' đơn';
+  }
+
+  // Điều chỉnh trạng thái (Backorder ↔ Order Approve) từ file Admin tải ở dashboard; áp vào Online Order đang có
+  if (p.kind === 'ostat') {
+    const ok = v => /back\s*-?\s*order/i.test(v) ? 'Backorder' : /approve/i.test(v) ? 'Order Approve' : '';
+    const ov = {}; p.rows.forEach(r => { const so = cleanStr(g(r, 'SO_Number')); const st = ok(cleanStr(g(r, 'New_Status'))); if (so && st) ov[so] = st; });
+    const have = new Set((state.cur.orders || []).map(o => String(o[1])));
+    const use = Object.fromEntries(Object.entries(ov).filter(([so]) => have.has(so)));
+    (state.cur.orders || []).forEach(o => { const st = use[String(o[1])]; if (st) { if (o[10] == null) o[10] = o[2]; o[2] = st; } });
+    state.cur.ordOv = { ...(state.cur.ordOv || {}), ...use };
+    msg.note = `${Object.keys(use).length} đơn đổi trạng thái` + (Object.keys(ov).length > Object.keys(use).length ? ` · bỏ qua ${Object.keys(ov).length - Object.keys(use).length} số SO không có trong Online Order hiện tại` : '');
   }
 
   if (p.kind === 'allocdates') {

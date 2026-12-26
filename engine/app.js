@@ -12,6 +12,15 @@
     const m = {}; const add = (src) => Object.entries(src || {}).forEach(([d, rows]) => { const day = m[d] || (m[d] = {}); rows.forEach(([n, sc, v]) => { day[n + '|' + sc] = (day[n + '|' + sc] || 0) + v; }); });
     add(c.siPaid); add(c.siG);
     c.si = Object.fromEntries(Object.entries(m).map(([d, day]) => [d, Object.entries(day).map(([k, v]) => { const [n, sc] = k.split('|'); return [n, sc, v]; })])); }
+  /* Điều chỉnh trạng thái Online Order (chỉ Admin). Thay đổi trên máy lưu ở trình duyệt, gắn với lần upload Online Order;
+     file Online Order mới thì thay đổi cũ tự bỏ. "Tải file điều chỉnh" → upload vào input/ để mọi tài khoản thấy. */
+  const ORDK = () => 'ordov:' + ((STATE && STATE.cur && STATE.cur.ordersAt) || (STATE && STATE.cur && STATE.cur.month) || '');
+  let ORDL = {};
+  function ordLocalLoad() { try { ORDL = JSON.parse(localStorage.getItem(ORDK()) || '{}') || {}; } catch (e) { ORDL = {}; } }
+  function ordLocalSave() { try { Object.keys(ORDL).length ? localStorage.setItem(ORDK(), JSON.stringify(ORDL)) : localStorage.removeItem(ORDK()); } catch (e) {} }
+  function applyOrdLocal() { const c = STATE && STATE.cur; if (!c || !c.orders) return; ordLocalLoad();
+    c.orders.forEach(o => { if (o[11] == null) o[11] = o[2]; const st = ORDL[String(o[1])]; o[2] = st || o[11]; }); }
+  const ordSrvOrig = o => o[10] != null ? o[10] : o[11];   // trạng thái gốc trong file Online Order
   let LINKS = null; let SOCOPY = {};
   let STATE = null; const ENC = window.ENC || { blobs: {} };
   let PUBLISHED = STATE; let previewing = false;
@@ -47,7 +56,7 @@
   async function tryLogin(u, pw) {
     if (!Object.keys(ENC.blobs).length) return 'Dashboard chưa có dữ liệu.';
     const D = await unlock(u, pw); if (!D) return ENC.maint && String(u || '').trim().toLowerCase() !== 'admin' ? 'Hệ thống đang bảo trì, hiện chỉ tài khoản Admin đăng nhập được.' : 'Sai tên đăng nhập hoặc mật khẩu.';
-    STATE = D.state; LINKS = D.links || null; PUBLISHED = STATE; applyGratis(); SOD = null; ASON = null; ASOA = null; ui.area = 'all'; ui.npp = 'all'; ui.tMonth = ''; ui.open.clear(); enter(D.role); return true;
+    STATE = D.state; LINKS = D.links || null; PUBLISHED = STATE; applyGratis(); applyOrdLocal(); SOD = null; ASON = null; ASOA = null; ui.area = 'all'; ui.npp = 'all'; ui.tMonth = ''; ui.open.clear(); enter(D.role); return true;
   }
   function loginView(msg) {
     const M = ENC.maint;
@@ -1022,6 +1031,15 @@
   }
 
   /* ---------- SO Pending: Online Order trừ Backorder và đơn đã có hoá đơn ---------- */
+  function ordBar() {
+    const nl = Object.keys(ORDL).length, ns = Object.keys((STATE.cur || {}).ordOv || {}).length;
+    return `<div class="ordbar"><b>Điều chỉnh trạng thái</b><span class="note">Đổi Backorder ↔ Order Approve ở cột Trạng thái bên dưới${nl ? ` · <b>${nl} đơn</b> đã sửa trên máy này, chưa upload` : ''}${ns ? ` · ${ns} đơn đã điều chỉnh trên hệ thống` : ''}</span>
+      <button class="btn primary" type="button" id="ord-dl" ${nl || ns ? '' : 'disabled'}>Tải file điều chỉnh</button><button class="btn" type="button" id="ord-clr" ${nl ? '' : 'disabled'}>Bỏ thay đổi trên máy</button></div>`; }
+  async function exportOrdOv(ev) { const btn = ev.currentTarget; const c = STATE.cur;
+    const all = { ...(c.ordOv || {}), ...ORDL }; const rows = [['SO_Number', 'New_Status', 'NPP', 'Trạng thái gốc']];
+    const seen = new Set(); (c.orders || []).forEach(o => { const so = String(o[1]); if (!all[so] || seen.has(so)) return; seen.add(so); rows.push([so, all[so], o[0], ordSrvOrig(o)]); });
+    if (rows.length === 1) { toastBtn(btn, 'Chưa có thay đổi'); return; }
+    saveXlsx(`Order_Status_Override_${dKey(new Date())}.xlsx`, [['Override', rows, [14, 16, 8, 16]]], btn); }
   function pendingOrders() {
     const cur = STATE.cur || {}; const inv = new Set((cur.lines || []).map(l => String(l[2])));
     return (cur.orders || []).filter(o => !/back\s*-?\s*order/i.test(o[2]) && !/deliver/i.test(o[2]) && !inv.has(String(o[1])) && inScope(o[0]) && inBrand(o[3]));
@@ -1059,7 +1077,12 @@
     const nppRows = Object.entries(byN).sort((a, b) => nppCmp(a[0], b[0]));
     const list = [...P].sort((a, b) => nppCmp(a[0], b[0]) || String(a[1]).localeCompare(String(b[1])));
     // Danh sách đơn: xen dòng Tổng theo từng NPP (Case, HL, số đơn)
-    const orderRow = o => `<tr><td>${esc(o[0])}</td><td><span class="socell" data-so="${esc(o[1])}" role="button" tabindex="0" title="Bấm để copy số SO">${esc(o[1])}</span></td><td>${esc(o[2])}</td><td>${esc(o[5])}</td><td>${esc(o[6])}</td><td><b>${esc(o[3])}</b></td><td>${fmtC(o[4])}</td><td>${nf1.format(o[4] * (item(o[3]).hl || 0))}</td></tr>`;
+    const canEdit = ROLE && ROLE.type === 'admin';
+    const stCell = o => { const ch = o[2] !== ordSrvOrig(o); const tag = ch ? `<span class="pill orange" title="Gốc: ${esc(ordSrvOrig(o))}${ORDL[String(o[1])] ? ' · chưa upload' : ' · đã upload'}">đã sửa</span>` : '';
+      if (!canEdit || !/back\s*-?\s*order|approve/i.test(o[2] + ' ' + ordSrvOrig(o))) return esc(o[2]) + tag;
+      const v = /back/i.test(o[2]) ? 'Backorder' : 'Order Approve';
+      return `<select class="ostat" data-so="${esc(o[1])}" aria-label="Trạng thái đơn ${esc(o[1])}"><option ${v === 'Backorder' ? 'selected' : ''}>Backorder</option><option ${v === 'Order Approve' ? 'selected' : ''}>Order Approve</option></select>${tag}`; };
+    const orderRow = o => `<tr><td>${esc(o[0])}</td><td><span class="socell" data-so="${esc(o[1])}" role="button" tabindex="0" title="Bấm để copy số SO">${esc(o[1])}</span></td><td>${stCell(o)}</td><td>${esc(o[5])}</td><td>${esc(o[6])}</td><td><b>${esc(o[3])}</b></td><td>${fmtC(o[4])}</td><td>${nf1.format(o[4] * (item(o[3]).hl || 0))}</td></tr>`;
     const withNppTotal = arr => { let out = ''; let i = 0; while (i < arr.length) { const c = arr[i][0]; const ords = new Set(); let cs = 0, hs = 0;
         while (i < arr.length && arr[i][0] === c) { const o = arr[i]; out += orderRow(o); cs += o[4]; hs += o[4] * (item(o[3]).hl || 0); ords.add(o[1]); i++; }
         out += `<tr class="tot"><td>${esc(c)} · Tổng</td><td>${ords.size} đơn</td><td></td><td></td><td></td><td></td><td>${fmtC(cs)}</td><td>${nf1.format(hs)}</td></tr>`; }
@@ -1068,7 +1091,7 @@
     SOCOPY = { bo: [...new Set(boList.map(o => String(o[1])))], pd: [...new Set(list.map(o => String(o[1])))] };
     return `
     <section class="lead"><div><button class="linkback" data-go="progress">← Sale In-Out MTD</button><div class="eyebrow">SO Pending · chờ giao hàng</div><h1>${esc(scopeLabel())}</h1>
-      <p>Online Order trừ ${nBo} đơn Backorder. Đơn Delivery: ${nInv} đơn đã có trong SO Invoice (loại), ${nDel} đơn chưa có (cộng vào Sale In). Pending là các đơn Order Approve / Schedule chưa giao.</p></div>
+      ${ROLE && ROLE.type === 'admin' ? ordBar() : ''}<p>Online Order trừ ${nBo} đơn Backorder. Đơn Delivery: ${nInv} đơn đã có trong SO Invoice (loại), ${nDel} đơn chưa có (cộng vào Sale In). Pending là các đơn Order Approve / Schedule chưa giao.</p></div>
       <button class="btn" id="xl-pending">Tải Excel Pending</button></section>
     <div class="grid">
       <div class="card c3 kpi"><div class="kpi-l">Pending</div><div class="kpi-v">${fmtC(tc)}<small>Case</small></div><div class="kpi-f">${nf1.format(th)} HL</div></div>
@@ -1546,6 +1569,11 @@
     const xp = $('#xl-progress'); if (xp) xp.onclick = exportProgress;
     const xi = $('#xl-invoice'); if (xi) xi.onclick = exportInvoice;
     const xo = $('#xl-order'); if (xo) xo.onclick = exportOrderDetail;
+    v.querySelectorAll('select.ostat').forEach(sel => sel.onchange = () => { const so = sel.dataset.so; const o = (STATE.cur.orders || []).find(x => String(x[1]) === so);
+      const sysSt = o ? o[11] : null;   // trạng thái trên hệ thống (đã gồm file điều chỉnh đã upload)
+      if (sel.value === sysSt) delete ORDL[so]; else ORDL[so] = sel.value; ordLocalSave(); applyOrdLocal(); render(); });
+    const odl = $('#ord-dl'); if (odl) odl.onclick = exportOrdOv;
+    const ocl = $('#ord-clr'); if (ocl) ocl.onclick = () => { ORDL = {}; ordLocalSave(); applyOrdLocal(); render(); };
     const stD = $('#stD'); if (stD) stD.onchange = () => { ui.stD = stD.value; render(); };
     const xst = $('#xl-stock'); if (xst) xst.onclick = exportStock;
     // Copy số SO: cả danh sách (mỗi số một dòng) hoặc bấm từng số
